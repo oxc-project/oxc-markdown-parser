@@ -138,7 +138,9 @@ impl Tokenizer<'_, '_> {
     /// Resolves the emphasis of `delims[delim_bottom..]` and drains `nodes[from..]` as a tree.
     fn close_children(&mut self, delim_bottom: usize, from: usize) -> Vec<PN> {
         self.process_emphasis(delim_bottom);
-        super::emphasis::build(self.nodes.drain(from..), &mut self.formed)
+        let mut children = Vec::new();
+        super::emphasis::build(self.nodes.drain(from..), &mut self.formed, |pn| children.push(pn));
+        children
     }
 
     /// `close` is the position of the `]` ending the text, `end` the end of the whole construct.

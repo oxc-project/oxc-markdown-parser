@@ -4,6 +4,8 @@
 //! builds the tree, running the inline phase per leaf against the reference-definition map the engine collected,
 //! and computes span-derived facts the AST carries as first-class fields, currently list tightness and item spread.
 
+use std::cell::RefCell;
+
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use crate::ast::*;
@@ -23,7 +25,7 @@ pub fn build<'a>(
     constructs: &Constructs,
     refs: &RefMap,
 ) -> Root<'a> {
-    let cx = Cx { allocator, source, blanks, refs, constructs };
+    let cx = Cx { allocator, source, blanks, refs, constructs, scratch: RefCell::default() };
     Root { children: cx.blocks(irs), span }
 }
 
@@ -33,6 +35,7 @@ struct Cx<'x, 'a> {
     blanks: &'x [Span],
     refs: &'x RefMap,
     constructs: &'x Constructs,
+    scratch: RefCell<crate::inline::Scratch>,
 }
 
 impl<'a> Cx<'_, 'a> {
@@ -53,7 +56,14 @@ impl<'a> Cx<'_, 'a> {
     }
 
     fn inlines(&self, segments: &[super::IrSeg]) -> ArenaVec<'a, Inline<'a>> {
-        crate::inline::inlines(self.allocator, self.source, segments, self.refs, self.constructs)
+        crate::inline::inlines(
+            self.allocator,
+            self.source,
+            segments,
+            self.refs,
+            self.constructs,
+            &mut self.scratch.borrow_mut(),
+        )
     }
 
     fn block(&self, ir: Ir) -> Block<'a> {
