@@ -172,7 +172,7 @@ pub struct Tokenizer<'i, 'r> {
     last_at: Option<usize>,
 }
 
-/// Bytes an arm of [`Tokenizer::run`] may act on (keep in sync with its arms):
+/// Bytes an arm of [`Tokenizer::run`] may act on:
 /// the construct bytes, and where a literal may start.
 const fn stop_table(at_ahead: bool) -> [bool; 256] {
     let mut table = [false; 256];
@@ -196,9 +196,7 @@ impl Tokenizer<'_, '_> {
         while self.pos < bytes.len() {
             // Skip the run no arm acts on (non-ASCII included).
             // `STOP_AT` holds past the last `@` too: a superset, so only a wasted check.
-            let stop = if self.constructs.gfm_autolink_literal
-                && self.last_at.is_some_and(|at| at > self.pos)
-            {
+            let stop = if self.constructs.gfm_autolink_literal && self.at_ahead() {
                 &STOP_AT
             } else {
                 &STOP
@@ -210,6 +208,7 @@ impl Tokenizer<'_, '_> {
                 }
                 continue;
             }
+            // A byte a new arm acts on must be added to `stop_table` too, or the skip above hides it
             match bytes[self.pos] {
                 b'\n' => self.line_ending(),
                 b'\\' => match bytes.get(self.pos + 1) {
@@ -272,12 +271,17 @@ impl Tokenizer<'_, '_> {
         self.process_emphasis_final();
     }
 
+    /// Whether an `@` follows the current byte, without which no email starts.
+    fn at_ahead(&self) -> bool {
+        self.last_at.is_some_and(|at| at > self.pos)
+    }
+
     /// GFM autolink literal attempt at the current byte `b`.
     /// Most bytes fail `may_start` before the previous character is decoded,
     /// the scanner's previous-character gates keep the rest O(1);
     /// literals never start inside an open bracket label.
     fn try_autolink_literal(&mut self, b: u8) -> bool {
-        let at_ahead = self.last_at.is_some_and(|at| at > self.pos);
+        let at_ahead = self.at_ahead();
         if !gfm_autolink::may_start(b, at_ahead)
             || !self.constructs.gfm_autolink_literal
             || !self.brackets.is_empty()
