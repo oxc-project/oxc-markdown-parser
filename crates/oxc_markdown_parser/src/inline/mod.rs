@@ -172,10 +172,44 @@ pub struct Tokenizer<'i, 'r> {
     last_at: Option<usize>,
 }
 
+/// Bytes an arm of [`Tokenizer::run`] may act on (keep in sync with its arms):
+/// the construct bytes, and where a literal may start.
+const fn stop_table(at_ahead: bool) -> [bool; 256] {
+    let mut table = [false; 256];
+    let mut b = 0u8;
+    while b < 0x80 {
+        table[b as usize] = matches!(
+            b,
+            b'\n' | b'\\' | b'`' | b'$' | b'{' | b'<' | b'_' | b'*' | b'~' | b'[' | b'!' | b']'
+        ) || gfm_autolink::is_start(b) && gfm_autolink::may_start(b, at_ahead);
+        b += 1;
+    }
+    table
+}
+static STOP: [bool; 256] = stop_table(false);
+/// With an `@` ahead an email may start at any atext byte.
+static STOP_AT: [bool; 256] = stop_table(true);
+
 impl Tokenizer<'_, '_> {
     fn run(&mut self) {
         let bytes = self.t.as_bytes();
         while self.pos < bytes.len() {
+            // Skip the run no arm acts on (non-ASCII included).
+            // `STOP_AT` holds past the last `@` too: a superset, so only a wasted check.
+            let stop = if self.constructs.gfm_autolink_literal
+                && self.last_at.is_some_and(|at| at > self.pos)
+            {
+                &STOP_AT
+            } else {
+                &STOP
+            };
+            if !stop[bytes[self.pos] as usize] {
+                self.pos += 1;
+                while self.pos < bytes.len() && !stop[bytes[self.pos] as usize] {
+                    self.pos += 1;
+                }
+                continue;
+            }
             match bytes[self.pos] {
                 b'\n' => self.line_ending(),
                 b'\\' => match bytes.get(self.pos + 1) {
@@ -230,8 +264,6 @@ impl Tokenizer<'_, '_> {
                 b'[' => self.open_bracket(false),
                 b'!' if bytes.get(self.pos + 1) == Some(&b'[') => self.open_bracket(true),
                 b']' => self.close_bracket(),
-                // No arm takes a non-ASCII byte: skip the run (CJK text)
-                0x80.. => self.pos += bytes[self.pos..].iter().take_while(|&&b| b >= 0x80).count(),
                 _ => self.pos += 1,
             }
         }
