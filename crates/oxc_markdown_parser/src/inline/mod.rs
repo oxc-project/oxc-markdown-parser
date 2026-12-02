@@ -102,24 +102,32 @@ pub enum PLinkKind {
     Reference { kind: ReferenceKind, label: Range<usize> },
 }
 
+/// Per-leaf buffers, cleared and reused across a document's leaves.
+#[derive(Default)]
+pub struct Scratch {
+    input: input::Buffers,
+    nodes: Vec<PN>,
+}
+
 pub fn inlines<'a>(
     allocator: &'a Allocator,
     source: &str,
     segments: &[IrSeg],
     refs: &RefMap,
     constructs: &Constructs,
+    scratch: &mut Scratch,
 ) -> ArenaVec<'a, Inline<'a>> {
     if segments.is_empty() {
         return ArenaVec::new_in(&allocator);
     }
-    let input = Input::new(source, segments);
+    let input = Input::new(source, segments, &mut scratch.input);
     let mut tk = Tokenizer {
-        t: &input.text,
+        t: input.text,
         refs,
         constructs,
         pos: 0,
         text_start: 0,
-        nodes: Vec::new(),
+        nodes: std::mem::take(&mut scratch.nodes),
         delims: Vec::new(),
         brackets: Vec::new(),
         formed: Vec::new(),
@@ -130,9 +138,19 @@ pub fn inlines<'a>(
     };
     tk.run();
     let mut out = ArenaVec::new_in(&allocator);
-    for pn in emphasis::build(tk.nodes, &mut tk.formed) {
-        lower::push_ast(allocator, &input, pn, &mut out);
+    if tk.formed.is_empty() {
+        // No pairs: the flat list is already the tree (`emphasis::build` without its allocations)
+        for pn in tk.nodes.drain(..) {
+            if !matches!(&pn, PN::Text(r) if r.is_empty()) {
+                lower::push_ast(allocator, &input, pn, &mut out);
+            }
+        }
+    } else {
+        for pn in emphasis::build(tk.nodes.drain(..), &mut tk.formed) {
+            lower::push_ast(allocator, &input, pn, &mut out);
+        }
     }
+    scratch.nodes = tk.nodes;
     out
 }
 

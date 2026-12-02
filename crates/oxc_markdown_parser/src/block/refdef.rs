@@ -6,7 +6,7 @@
 //! a failed candidate leaves everything from its first line intact.
 
 use crate::ast::Destination;
-use crate::inline::input::Input;
+use crate::inline::input::{Buffers, Input};
 use crate::syntax::{link_target, skip_ws};
 
 use super::ir::{Ir, IrSeg};
@@ -18,8 +18,9 @@ pub fn strip(source: &str, mut segments: Vec<IrSeg>) -> (Vec<Ir>, Vec<IrSeg>) {
     }
 
     // The same joined view the inline phase uses (`\n` separators, exact per-byte offsets)
-    let input = Input::new(source, &segments);
-    let joined = input.text.as_str();
+    let mut buf = Buffers::default();
+    let input = Input::new(source, &segments, &mut buf);
+    let joined = input.text;
 
     let mut defs = Vec::new();
     let mut pos = 0usize;
@@ -51,7 +52,7 @@ pub fn strip(source: &str, mut segments: Vec<IrSeg>) -> (Vec<Ir>, Vec<IrSeg>) {
 /// Parses one definition starting at `pos` (which is a line start).
 /// Returns the node and the joined position just past its final line ending.
 fn parse_one(input: &Input, pos: usize) -> Option<(Ir, usize)> {
-    let s = input.text.as_str();
+    let s = input.text;
     let b = s.as_bytes();
     // Any amount of leading spaces/tabs:
     // the line already sits inside the content chunk,

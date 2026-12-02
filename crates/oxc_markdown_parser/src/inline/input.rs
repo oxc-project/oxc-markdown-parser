@@ -12,8 +12,15 @@ use oxc_allocator::{Allocator, ArenaVec};
 use crate::block::IrSeg;
 use crate::pos::{Segment, Span};
 
-pub struct Input {
-    pub text: String,
+pub struct Input<'t> {
+    pub text: &'t str,
+    lines: &'t [Line],
+}
+
+/// Storage an [`Input`] builds into, reused across leaves.
+#[derive(Default)]
+pub struct Buffers {
+    text: String,
     lines: Vec<Line>,
 }
 
@@ -27,14 +34,24 @@ struct Line {
     source: u32,
 }
 
-impl Input {
-    pub fn new(source: &str, segments: &[IrSeg]) -> Self {
+impl<'t> Input<'t> {
+    pub fn new(source: &'t str, segments: &[IrSeg], buf: &'t mut Buffers) -> Self {
+        let Buffers { text, lines } = buf;
+        text.clear();
+        lines.clear();
+        // One line without padding is the source slice itself
+        if let [s] = segments
+            && s.seg.padding == 0
+        {
+            lines.push(Line { joined: 0, padding: 0, source: s.seg.span.start });
+            return Self { text: s.seg.span.slice(source), lines };
+        }
         let len = segments
             .iter()
             .map(|s| (s.seg.span.end - s.seg.span.start) as usize + usize::from(s.seg.padding) + 1)
             .sum();
-        let mut text = String::with_capacity(len);
-        let mut lines = Vec::with_capacity(segments.len());
+        text.reserve(len);
+        lines.reserve(segments.len());
         for (i, s) in segments.iter().enumerate() {
             if i > 0 {
                 text.push('\n');
@@ -135,15 +152,16 @@ mod tests {
     }
 
     /// `> ab\n>\tcd\n`: the `>\t` prefix leaves 2 virtual spaces of padding before `cd`.
-    fn sample() -> Input {
-        Input::new("> ab\n>\tcd\n", &[seg(2, 4, 0), seg(7, 9, 2)])
+    fn sample(buf: &mut Buffers) -> Input<'_> {
+        Input::new("> ab\n>\tcd\n", &[seg(2, 4, 0), seg(7, 9, 2)], buf)
     }
 
     /// Joined positions map back through container prefixes and virtual padding
     /// to original-source offsets.
     #[test]
     fn maps_back_to_source() {
-        let input = sample();
+        let mut buf = Buffers::default();
+        let input = sample(&mut buf);
         assert_eq!(input.text, "ab\n  cd");
 
         assert_eq!(input.span(0..2), Span::new(2, 4));
@@ -158,7 +176,8 @@ mod tests {
 
     #[test]
     fn pieces_split_on_separators_and_keep_padding() {
-        let input = sample();
+        let mut buf = Buffers::default();
+        let input = sample(&mut buf);
         assert_eq!(
             input.pieces(0..7),
             vec![Segment::new(Span::new(2, 4), 0), Segment::new(Span::new(7, 9), 2)]
