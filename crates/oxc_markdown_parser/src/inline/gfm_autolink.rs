@@ -10,13 +10,13 @@ use crate::syntax::unicode::{is_punctuation, is_whitespace};
 
 /// Bytes a literal attempt is made at: the atext an email starts with
 /// (`_` aside, which attention takes when the attempt fails).
-pub fn is_start(b: u8) -> bool {
+pub const fn is_start(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.')
 }
 
 /// Whether [`scan`] can match at byte `b`:
 /// `http` / `www` start with their letter, anything else only an email (`at_ahead`).
-pub fn may_start(b: u8, at_ahead: bool) -> bool {
+pub const fn may_start(b: u8, at_ahead: bool) -> bool {
     at_ahead || matches!(b, b'h' | b'H' | b'w' | b'W')
 }
 
