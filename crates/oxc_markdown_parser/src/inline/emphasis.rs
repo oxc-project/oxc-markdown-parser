@@ -223,24 +223,35 @@ fn text_range(nodes: &mut [PN], node: usize) -> &mut Range<usize> {
     }
 }
 
-/// The tree of the flat `nodes` and the pairs `formed` over them (consumed; they nest properly).
+/// The tree of the flat `nodes` and the pairs `formed` over them (consumed; they nest properly),
+/// its top-level nodes passed to `emit` in order.
 /// Emptied delimiter runs are dropped.
-pub fn build(nodes: impl IntoIterator<Item = PN>, formed: &mut Vec<Formed>) -> Vec<PN> {
+pub fn build(
+    nodes: impl IntoIterator<Item = PN>,
+    formed: &mut Vec<Formed>,
+    mut emit: impl FnMut(PN),
+) {
+    type Stack = Vec<(Formed, Vec<PN>)>;
+    fn place(stack: &mut Stack, emit: &mut impl FnMut(PN), node: PN) {
+        match stack.last_mut() {
+            Some((_, children)) => children.push(node),
+            None => emit(node),
+        }
+    }
+    fn close(stack: &mut Stack, emit: &mut impl FnMut(PN)) {
+        let (pair, children) = stack.pop().expect("a pair is open");
+        place(stack, emit, PN::Emph { marker: pair.marker, len: pair.len, children, r: pair.r });
+    }
+
     // Pre-order
     formed.sort_unstable_by(|a, b| a.r.start.cmp(&b.r.start).then(b.r.end.cmp(&a.r.end)));
     let mut pending = formed.drain(..).peekable();
-    let mut out = Vec::new();
-    let mut stack: Vec<(Formed, Vec<PN>)> = Vec::new();
-    let close = |stack: &mut Vec<(Formed, Vec<PN>)>, out: &mut Vec<PN>| {
-        let (pair, children) = stack.pop().expect("a pair is open");
-        let node = PN::Emph { marker: pair.marker, len: pair.len, children, r: pair.r };
-        stack.last_mut().map_or(out, |(_, children)| children).push(node);
-    };
+    let mut stack = Stack::new();
     for node in nodes {
         let at = node.start();
         // A pair holds at least one node, so none both ends and starts before this one
         while stack.last().is_some_and(|(pair, _)| pair.r.end <= at) {
-            close(&mut stack, &mut out);
+            close(&mut stack, &mut emit);
         }
         while pending.peek().is_some_and(|pair| pair.r.start <= at) {
             stack.push((pending.next().expect("peeked"), Vec::new()));
@@ -248,13 +259,12 @@ pub fn build(nodes: impl IntoIterator<Item = PN>, formed: &mut Vec<Formed>) -> V
         if matches!(&node, PN::Text(r) if r.is_empty()) {
             continue;
         }
-        stack.last_mut().map_or(&mut out, |(_, children)| children).push(node);
+        place(&mut stack, &mut emit, node);
     }
     debug_assert_eq!(pending.len(), 0, "every pair starts before the last node");
     while !stack.is_empty() {
-        close(&mut stack, &mut out);
+        close(&mut stack, &mut emit);
     }
-    out
 }
 
 /// A `*` / `_` / `~` run as the tokenizer sees it: its marker, length and flanking.

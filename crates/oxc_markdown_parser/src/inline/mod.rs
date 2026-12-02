@@ -138,18 +138,9 @@ pub fn inlines<'a>(
     };
     tk.run();
     let mut out = ArenaVec::new_in(&allocator);
-    if tk.formed.is_empty() {
-        // No pairs: the flat list is already the tree (`emphasis::build` without its allocations)
-        for pn in tk.nodes.drain(..) {
-            if !matches!(&pn, PN::Text(r) if r.is_empty()) {
-                lower::push_ast(allocator, &input, pn, &mut out);
-            }
-        }
-    } else {
-        for pn in emphasis::build(tk.nodes.drain(..), &mut tk.formed) {
-            lower::push_ast(allocator, &input, pn, &mut out);
-        }
-    }
+    emphasis::build(tk.nodes.drain(..), &mut tk.formed, |pn| {
+        lower::push_ast(allocator, &input, pn, &mut out);
+    });
     scratch.nodes = tk.nodes;
     out
 }
