@@ -14,6 +14,8 @@ use crate::pos::{Segment, Span};
 
 pub struct Input<'t> {
     pub text: &'t str,
+    /// `text` is ASCII: no piece of it needs a CJK scan.
+    pub ascii: bool,
     lines: &'t [Line],
 }
 
@@ -44,7 +46,8 @@ impl<'t> Input<'t> {
             && s.seg.padding == 0
         {
             lines.push(Line { joined: 0, padding: 0, source: s.seg.span.start });
-            return Self { text: s.seg.span.slice(source), lines };
+            let text = s.seg.span.slice(source);
+            return Self { text, ascii: text.is_ascii(), lines };
         }
         let len = segments
             .iter()
@@ -66,7 +69,7 @@ impl<'t> Input<'t> {
             }
             text.push_str(s.seg.span.slice(source));
         }
-        Self { text, lines }
+        Self { ascii: text.is_ascii(), text, lines }
     }
 
     fn line_of(&self, joined: usize) -> usize {

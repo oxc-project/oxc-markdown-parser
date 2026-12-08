@@ -65,6 +65,11 @@ pub fn literal_kind(text: &str) -> LiteralKind {
     LiteralKind::Www
 }
 
+/// The bytes an email's local part is made of.
+pub const fn is_atext_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.' | b'_')
+}
+
 fn is_atext(c: char) -> bool {
     c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.' | '_')
 }

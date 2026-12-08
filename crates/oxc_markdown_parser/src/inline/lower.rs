@@ -24,7 +24,7 @@ pub(super) fn push_ast<'a>(
         PN::Text(r) => {
             let span = input.span(r.clone());
             let text = &input.text[r];
-            let contains_cjk = !text.is_ascii() && text.chars().any(is_cjk);
+            let contains_cjk = !input.ascii && !text.is_ascii() && text.chars().any(is_cjk);
             // Bracket and delimiter runs arrive as their own text pieces;
             // contiguous pieces merge into one node (as mdast does).
             if let Some(Inline::Text(prev)) = out.last_mut()
