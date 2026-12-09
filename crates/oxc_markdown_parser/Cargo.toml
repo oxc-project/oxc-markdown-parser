@@ -19,6 +19,7 @@ workspace = true
 doctest = true
 
 [dependencies]
+memchr = "2"
 oxc_allocator = ">=0.137.0"
 
 [dev-dependencies]

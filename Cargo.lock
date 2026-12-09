@@ -176,6 +176,7 @@ name = "oxc-markdown-parser"
 version = "0.0.5"
 dependencies = [
  "insta",
+ "memchr",
  "oxc_allocator",
 ]
 

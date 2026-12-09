@@ -134,8 +134,10 @@ pub fn inlines<'a>(
         first_delim_tilde: None,
         liquid_exhausted: [false; 2],
         wiki_dead: 0,
-        last_at: input.text.rfind('@'),
+        email_start: 0,
+        at_cursor: 0,
     };
+    tk.next_email_start();
     tk.run();
     let mut out = ArenaVec::new_in(&allocator);
     emphasis::build(tk.nodes.drain(..), &mut tk.formed, |pn| {
@@ -167,43 +169,42 @@ pub struct Tokenizer<'i, 'r> {
     /// Where a wiki link scan last failed:
     /// every `[[` before it fails at the same place, skip the rescans (quadratic otherwise).
     wiki_dead: usize,
-    /// The last `@`: an email needs one after its start,
-    /// so no attempt past it scans its word for an email.
-    last_at: Option<usize>,
+    /// The next position a literal email may start at ([`gfm_autolink::next_email_start`]);
+    /// `usize::MAX` when none is left.
+    email_start: usize,
+    /// Where the search for the next `@` resumes.
+    at_cursor: usize,
 }
 
 /// Bytes an arm of [`Tokenizer::run`] may act on:
-/// the construct bytes, and where a literal may start.
-const fn stop_table(at_ahead: bool) -> [bool; 256] {
+/// the construct bytes, and where a `http` / `www` literal may start
+/// (an email's start is a position, [`Tokenizer::email_start`]).
+const fn stop_table() -> [bool; 256] {
     let mut table = [false; 256];
     let mut b = 0u8;
     while b < 0x80 {
         table[b as usize] = matches!(
             b,
             b'\n' | b'\\' | b'`' | b'$' | b'{' | b'<' | b'_' | b'*' | b'~' | b'[' | b'!' | b']'
-        ) || gfm_autolink::is_start(b) && gfm_autolink::may_start(b, at_ahead);
+        ) || gfm_autolink::is_start(b) && gfm_autolink::may_start(b, false);
         b += 1;
     }
     table
 }
-static STOP: [bool; 256] = stop_table(false);
-/// With an `@` ahead an email may start at any atext byte.
-static STOP_AT: [bool; 256] = stop_table(true);
+static STOP: [bool; 256] = stop_table();
 
 impl Tokenizer<'_, '_> {
     fn run(&mut self) {
         let bytes = self.t.as_bytes();
         while self.pos < bytes.len() {
-            // Skip the run no arm acts on (non-ASCII included).
-            // `STOP_AT` holds past the last `@` too: a superset, so only a wasted check.
-            let stop = if self.constructs.gfm_autolink_literal && self.at_ahead() {
-                &STOP_AT
-            } else {
-                &STOP
-            };
-            if !stop[bytes[self.pos] as usize] {
+            if self.email_start < self.pos {
+                self.next_email_start();
+            }
+            // Skip the run no arm acts on (non-ASCII included), up to where an email may start
+            let limit = self.email_start.min(bytes.len());
+            if self.pos < limit && !STOP[bytes[self.pos] as usize] {
                 self.pos += 1;
-                while self.pos < bytes.len() && !stop[bytes[self.pos] as usize] {
+                while self.pos < limit && !STOP[bytes[self.pos] as usize] {
                     self.pos += 1;
                 }
                 continue;
@@ -271,9 +272,14 @@ impl Tokenizer<'_, '_> {
         self.process_emphasis_final();
     }
 
-    /// Whether an `@` follows the current byte, without which no email starts.
-    fn at_ahead(&self) -> bool {
-        self.last_at.is_some_and(|at| at > self.pos)
+    /// Moves `email_start` to the first candidate at or after the current position.
+    fn next_email_start(&mut self) {
+        let next = if self.constructs.gfm_autolink_literal {
+            gfm_autolink::next_email_start(self.t, self.at_cursor, self.pos)
+        } else {
+            None
+        };
+        (self.email_start, self.at_cursor) = next.unwrap_or((usize::MAX, self.t.len()));
     }
 
     /// GFM autolink literal attempt at the current byte `b`.
@@ -281,15 +287,15 @@ impl Tokenizer<'_, '_> {
     /// the scanner's previous-character gates keep the rest O(1);
     /// literals never start inside an open bracket label.
     fn try_autolink_literal(&mut self, b: u8) -> bool {
-        let at_ahead = self.at_ahead();
-        if !gfm_autolink::may_start(b, at_ahead)
+        let try_email = self.email_start == self.pos;
+        if !gfm_autolink::may_start(b, try_email)
             || !self.constructs.gfm_autolink_literal
             || !self.brackets.is_empty()
         {
             return false;
         }
         let prev = self.t[..self.pos].chars().next_back();
-        let Some(end) = gfm_autolink::scan(self.t, self.pos, prev, at_ahead) else { return false };
+        let Some(end) = gfm_autolink::scan(self.t, self.pos, prev, try_email) else { return false };
         self.flush_text(self.pos);
         self.nodes.push(PN::AutolinkLiteral(self.pos..end));
         self.pos = end;
