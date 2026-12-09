@@ -15,16 +15,16 @@ pub const fn is_start(b: u8) -> bool {
 }
 
 /// Whether [`scan`] can match at byte `b`:
-/// `http` / `www` start with their letter, anything else only an email (`at_ahead`).
-pub const fn may_start(b: u8, at_ahead: bool) -> bool {
-    at_ahead || matches!(b, b'h' | b'H' | b'w' | b'W')
+/// `http` / `www` start with their letter, anything else only an email (`try_email`).
+pub const fn may_start(b: u8, try_email: bool) -> bool {
+    try_email || matches!(b, b'h' | b'H' | b'w' | b'W')
 }
 
 /// Attempts a literal at `pos`, `prev` is the character before it.
-/// `at_ahead`: whether an `@` follows somewhere, without which no email is tried.
+/// `try_email`: whether `pos` is where an email may start ([`next_email_start`]), the only place one is tried.
 /// Returns the end position.
-pub fn scan(t: &str, pos: usize, prev: Option<char>, at_ahead: bool) -> Option<usize> {
-    if at_ahead && let Some(end) = email(t, pos, prev) {
+pub fn scan(t: &str, pos: usize, prev: Option<char>, try_email: bool) -> Option<usize> {
+    if try_email && let Some(end) = email(t, pos, prev) {
         return Some(end);
     }
     match t.as_bytes()[pos] {
@@ -66,12 +66,27 @@ pub fn literal_kind(text: &str) -> LiteralKind {
 }
 
 /// The bytes an email's local part is made of.
-pub const fn is_atext_byte(b: u8) -> bool {
+const fn is_atext(b: u8) -> bool {
     b.is_ascii_alphanumeric() || matches!(b, b'+' | b'-' | b'.' | b'_')
 }
 
-fn is_atext(c: char) -> bool {
-    c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.' | '_')
+/// The first position at or after `floor` where [`email`] may match, searching the `@`s from `from` on;
+/// with the position past that `@`, to resume from.
+/// An email's local part is the atext run right before an `@`, with no atext before it ([`email`]'s gate):
+/// anywhere else it fails. A run reaching back past `floor` is cut there, where the gate rejects it.
+pub fn next_email_start(t: &str, mut from: usize, floor: usize) -> Option<(usize, usize)> {
+    let bytes = t.as_bytes();
+    loop {
+        let at = from + memchr::memchr(b'@', &bytes[from..])?;
+        from = at + 1;
+        let mut start = at;
+        while start > floor && is_atext(bytes[start - 1]) {
+            start -= 1;
+        }
+        if start < at {
+            return Some((start, from));
+        }
+    }
 }
 
 fn char_at(t: &str, i: usize) -> Option<char> {
@@ -79,12 +94,12 @@ fn char_at(t: &str, i: usize) -> Option<char> {
 }
 
 fn email(t: &str, pos: usize, prev: Option<char>) -> Option<usize> {
-    if prev.is_some_and(|c| c == '/' || is_atext(c)) {
+    if prev.is_some_and(|c| c == '/' || u8::try_from(c).is_ok_and(is_atext)) {
         return None;
     }
     let bytes = t.as_bytes();
     let mut i = pos;
-    while bytes.get(i).copied().is_some_and(|b| is_atext(b as char) && b.is_ascii()) {
+    while bytes.get(i).copied().is_some_and(is_atext) {
         i += 1;
     }
     if i == pos || bytes.get(i) != Some(&b'@') {
@@ -267,7 +282,7 @@ fn trail_check(t: &str, mut i: usize) -> Result<(), usize> {
 mod tests {
     use super::*;
 
-    /// With an `@` ahead (the tokenizer's gate)
+    /// At an email candidate (the tokenizer's gate)
     fn scan(t: &str, pos: usize, prev: Option<char>) -> Option<usize> {
         super::scan(t, pos, prev, true)
     }
@@ -287,7 +302,7 @@ mod tests {
         assert_eq!(scan("http://x.y/p(q)", 0, None), Some(15));
         assert_eq!(scan("http://x.y/p)", 0, None), Some(12), "unbalanced paren excluded");
         assert_eq!(scan("a@b.cd,", 0, None), Some(6));
-        assert_eq!(super::scan("a@b.cd", 0, None, false), None, "no email without an `@` ahead");
+        assert_eq!(super::scan("a@b.cd", 0, None, false), None, "no email off a candidate");
     }
 
     #[test]
@@ -315,7 +330,31 @@ mod tests {
     #[test]
     fn starts_are_atext_but_underscore() {
         for b in 0..=u8::MAX {
-            assert_eq!(is_start(b), b != b'_' && is_atext(char::from(b)), "{b}");
+            assert_eq!(is_start(b), b != b'_' && is_atext(b), "{b}");
+        }
+    }
+
+    #[test]
+    fn emails_start_only_at_candidates() {
+        // The tokenizer tries an email nowhere else
+        for t in [
+            "a@b.cd",
+            "x a.b+c@d.ef",
+            "a@b@c.de",
+            "日a@b.cd",
+            "_a@b.cd",
+            "/a@b.cd x@y.zz",
+            "@a@b.cd",
+        ] {
+            for pos in (0..t.len()).filter(|&p| t.is_char_boundary(p)) {
+                if email(t, pos, t[..pos].chars().next_back()).is_some() {
+                    assert_eq!(
+                        next_email_start(t, 0, pos).map(|(s, _)| s),
+                        Some(pos),
+                        "{t:?} at {pos}"
+                    );
+                }
+            }
         }
     }
 
