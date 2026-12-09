@@ -441,12 +441,8 @@ impl<'s> Engine<'s> {
 /// Content end (before the line terminator) of the line starting at `start`.
 #[expect(clippy::cast_possible_truncation)] // sources are bounded to u32
 fn line_content_end(source: &str, start: u32) -> u32 {
-    let bytes = source.as_bytes();
-    let mut i = start as usize;
-    while i < bytes.len() && bytes[i] != b'\n' && bytes[i] != b'\r' {
-        i += 1;
-    }
-    i as u32
+    let rest = source.as_bytes().get(start as usize..).unwrap_or_default();
+    start + memchr::memchr2(b'\n', b'\r', rest).unwrap_or(rest.len()) as u32
 }
 
 /// Start of the line past the terminator at `content_end`;
