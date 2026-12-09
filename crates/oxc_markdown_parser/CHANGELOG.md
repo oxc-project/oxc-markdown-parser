@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.6](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.5...oxc-markdown-parser-v0.0.6) - 2026-12-09
+
+### Other
+
+- *(parser)* find a line's end with memchr2 ([#59](https://github.com/oxc-project/oxc-markdown-parser/pull/59))
+- *(parser)* check a leaf for ASCII once, and try a literal email only where one can start ([#58](https://github.com/oxc-project/oxc-markdown-parser/pull/58))
+
 ## [0.0.5](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.4...oxc-markdown-parser-v0.0.5) - 2026-12-02
 
 ### Other
