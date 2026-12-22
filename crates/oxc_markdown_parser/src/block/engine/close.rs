@@ -3,10 +3,11 @@
 
 use crate::pos::{Segment, Span};
 
-use super::super::ir::{Ir, IrItem, IrSeg};
+use super::super::ir::{Ir, IrItem};
 use super::super::refdef;
 use super::Engine;
 use super::state::{Leaf, OpenContainer};
+use crate::input::IrSeg;
 
 impl Engine<'_> {
     /// Closes the leaf into its container.

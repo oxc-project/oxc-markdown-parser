@@ -6,7 +6,7 @@
 //! a bracket close and the end of the run resolve them (`emphasis`, `link`),
 //! and the flat node list becomes a tree once (`emphasis::build`).
 //!
-//! Positions are ranges into the joined logical text ([`input::Input`]);
+//! Positions are ranges into the joined logical text ([`Input`]);
 //! every emitted span goes through its exact per-line map back to source offsets (`lower`).
 
 mod autolink;
@@ -14,9 +14,9 @@ pub mod emphasis;
 mod extension;
 mod gfm_autolink;
 mod html;
-pub mod input;
 mod link;
 mod lower;
+mod mdx;
 mod refmap;
 
 pub use gfm_autolink::{LiteralKind, literal_kind};
@@ -27,13 +27,12 @@ use std::ops::Range;
 use oxc_allocator::{Allocator, ArenaVec};
 
 use crate::ast::*;
-use crate::block::IrSeg;
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
-use crate::mdx::Siblings;
+use crate::input::{Buffers, Input, IrSeg};
+use crate::mdx::{Siblings, jsx};
 use crate::options::Constructs;
-use crate::syntax::{self, jsx};
+use crate::syntax;
 use emphasis::{Delim, Formed};
-use input::Input;
 use link::Bracket;
 use lower::Lower;
 
@@ -118,14 +117,14 @@ pub enum PLinkKind {
 
 /// Per-leaf buffers, cleared and reused across a document's leaves, and what accumulates over them.
 pub struct Scratch {
-    pub input: input::Buffers,
+    pub input: Buffers,
     nodes: Vec<PN>,
     pub diagnostics: Vec<Diagnostic>,
 }
 
 impl Scratch {
     pub fn new(diagnostics: Vec<Diagnostic>) -> Self {
-        Self { input: input::Buffers::default(), nodes: Vec::new(), diagnostics }
+        Self { input: Buffers::default(), nodes: Vec::new(), diagnostics }
     }
 }
 

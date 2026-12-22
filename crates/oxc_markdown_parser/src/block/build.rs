@@ -10,8 +10,8 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
-use crate::inline::input::Input;
 use crate::inline::{Leaf, RefMap, Scratch};
+use crate::input::{Input, IrSeg};
 use crate::mdx::{Item, Siblings};
 use crate::options::Constructs;
 use crate::pos::Span;
@@ -58,7 +58,7 @@ impl<'a> Cx<'_, 'a> {
         out.finish(self.allocator, &mut self.scratch.borrow_mut().diagnostics)
     }
 
-    fn mdx(&self, items: Vec<Item>, segments: &[super::IrSeg], out: &mut Siblings<'a, Block<'a>>) {
+    fn mdx(&self, items: Vec<Item>, segments: &[IrSeg], out: &mut Siblings<'a, Block<'a>>) {
         let Scratch { input, diagnostics, .. } = &mut *self.scratch.borrow_mut();
         let input = Input::new(self.source, segments, input);
         for item in items {
@@ -68,13 +68,13 @@ impl<'a> Cx<'_, 'a> {
 
     /// `new_in` + `extend`: no arena reservation for the common no-lazy-lines case
     /// (`from_iter_in` would reserve the filter's upper size hint).
-    fn lazy_lines(&self, segments: &[super::IrSeg]) -> ArenaVec<'a, Span> {
+    fn lazy_lines(&self, segments: &[IrSeg]) -> ArenaVec<'a, Span> {
         let mut out = ArenaVec::new_in(&self.allocator);
         out.extend(segments.iter().filter(|s| s.lazy).map(|s| s.seg.span));
         out
     }
 
-    fn inlines(&self, leaf: Leaf, segments: &[super::IrSeg]) -> ArenaVec<'a, Inline<'a>> {
+    fn inlines(&self, leaf: Leaf, segments: &[IrSeg]) -> ArenaVec<'a, Inline<'a>> {
         crate::inline::inlines(
             self.allocator,
             self.source,
@@ -166,8 +166,7 @@ impl<'a> Cx<'_, 'a> {
                 for row in rows {
                     let mut cells = ArenaVec::with_capacity_in(row.cells.len(), &self.allocator);
                     for cell in row.cells {
-                        let seg =
-                            super::IrSeg { seg: crate::pos::Segment::new(cell, 0), lazy: false };
+                        let seg = IrSeg { seg: crate::pos::Segment::new(cell, 0), lazy: false };
                         cells.push(TableCell {
                             children: self.inlines(Leaf::Line, &[seg]),
                             span: cell,

@@ -114,10 +114,10 @@ impl Constructs {
     /// NOTE: Design:
     /// - The grammar follows `@mdx-js/mdx` v3 (micromark-extension-mdx-*), except where `DIVERGENCES.md` says otherwise.
     /// - Where an expression or ESM block ends depends on JavaScript (`{"}"}`, `{/* } */}`, template literals).
-    ///   micromark asks acorn at each candidate; this crate lexes instead (`syntax/js.rs`),
+    ///   micromark asks acorn at each candidate; this crate lexes instead (`mdx/js.rs`),
     ///   and takes no JavaScript parser as a dependency.
     /// - The JavaScript itself is not validated here.
-    ///   (Tags are: their grammar is MDX's own, `syntax/jsx.rs`.)
+    ///   (Tags are: their grammar is MDX's own, `mdx/jsx.rs`.)
     ///   The formatter parses each part, and must fail the whole file when one is rejected,
     ///   since the boundary may then be misread.
     pub fn mdx() -> Self {

@@ -8,12 +8,13 @@ use std::ops::Range;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use crate::ast::*;
-use crate::block::Cursor;
+use crate::cursor::Cursor;
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
-use crate::inline::input::Input;
+use crate::input::Input;
 use crate::pos::{Segment, Span};
-use crate::syntax::jsx;
 use crate::syntax::unicode::is_whitespace;
+
+use super::jsx;
 
 /// A tag or an expression, in positions of the [`Input`] it was scanned from.
 pub enum Item {

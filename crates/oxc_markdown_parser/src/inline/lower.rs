@@ -4,10 +4,10 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
+use crate::input::Input;
 use crate::mdx::{Item, Siblings};
 use crate::pos::Span;
 
-use super::input::Input;
 use super::{PLinkKind, PN};
 
 pub(super) struct Lower<'x, 'a> {

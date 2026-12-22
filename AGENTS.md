@@ -66,12 +66,17 @@ Two phases, three steps:
    Output is an IR tree (`block/ir.rs`) of logical-line `Segment`s: container prefixes stripped, leading whitespace of continuation lines kept (code spans need it).
    Definitions are stripped at paragraph close (`block/refdef.rs`); their labels go to the `RefMap`.
 2. Build (`src/block/build.rs`): IR to arena AST, span-derived facts (list tightness, task checkboxes), the inline phase per leaf.
-3. Inline phase (`src/inline/`): micromark-shaped tokenizer over the joined logical text (`input.rs` maps offsets back to the source).
-   Code spans, autolinks, raw HTML and the extensions (`extension.rs`) resolve immediately;
+3. Inline phase (`src/inline/`): micromark-shaped tokenizer over the joined logical text (`src/input.rs` maps offsets back to the source).
+   Code spans, autolinks, raw HTML, the extensions (`extension.rs`) and MDX (`mdx.rs`) resolve immediately;
    `*_~` runs and brackets are recorded and resolved by `emphasis.rs` / `link.rs`, the tree is built once at the end (`lower.rs`).
    A scan that can fail far from where it started caches the dead end (`liquid_exhausted`, `wiki_dead`, `not_trail_until`).
 
-MDX tags are found one by one, as micromark does; `src/mdx.rs` makes elements of them while either phase builds a parent's children.
+What only MDX has is in `src/mdx/`. Each phase calls it from an `mdx.rs` of its own, which holds what needs the phase's state; it calls neither phase.
+- `js.rs`: the JavaScript lexer that finds where an expression or an ESM block ends, a line at a time
+- `jsx.rs`: the tag grammar, a line at a time
+- `directive.rs`: the `{…}` that must not be read as an expression, a text or leaf directive's attributes
+- `run.rs`: tags and expressions alone on their lines
+- `nodes.rs`: the AST nodes. Tags are found one by one, as micromark does, and become elements while either phase builds a parent's children
 
 Shared grammar lives once, in `src/syntax/`:
 - `link_target.rs`: destination / title / label scanning for refdefs and inline links
@@ -80,9 +85,6 @@ Shared grammar lives once, in `src/syntax/`:
 - `unicode.rs`: whitespace / punctuation classes (flanking, directive names)
 - `decode.rs` (+ `entities.rs`): escapes + entities, public
 - `label.rs`: label normalization, public
-- `js.rs`: the JavaScript lexer that finds where an MDX expression or ESM block ends, a line at a time
-- `jsx.rs`: the tag grammar of MDX's JSX, a line at a time
-- `directive.rs`: the `{…}` MDX must not read as an expression, a text or leaf directive's attributes
 
 ## Invariants
 

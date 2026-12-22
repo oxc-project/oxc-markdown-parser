@@ -20,7 +20,6 @@ mod open;
 mod state;
 mod table;
 
-pub use mdx::{Run, RunStep};
 pub use state::BlankLines;
 
 use crate::diagnostic::Diagnostic;
@@ -29,10 +28,11 @@ use crate::options::Constructs;
 use crate::pos::Span;
 use state::{Continuation, Leaf, OpenContainer, StackMatch};
 
-use super::cursor::Cursor;
-use super::ir::{Ir, IrSeg};
+use super::ir::Ir;
 use super::probe::{Start, probe};
 use super::scan;
+use crate::cursor::Cursor;
+use crate::input::IrSeg;
 
 pub struct Engine<'s> {
     source: &'s str,

@@ -2,7 +2,8 @@
 //! and the blank-line tables it accumulates.
 
 use crate::ast::TableAlign;
-use crate::block::ir::{Ir, IrItem, IrRow, IrSeg};
+use crate::block::ir::{Ir, IrItem, IrRow};
+use crate::input::IrSeg;
 use crate::pos::{Segment, Span};
 
 pub(super) enum OpenContainer {

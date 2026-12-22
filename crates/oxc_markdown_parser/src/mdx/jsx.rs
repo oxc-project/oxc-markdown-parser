@@ -6,8 +6,9 @@
 
 use std::ops::Range;
 
+use crate::syntax::unicode::is_whitespace;
+
 use super::js::Lexer;
-use super::unicode::is_whitespace;
 
 /// A tag, opening or closing.
 #[derive(Debug)]

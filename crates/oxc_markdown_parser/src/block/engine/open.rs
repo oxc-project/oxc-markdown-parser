@@ -7,11 +7,12 @@
 
 use std::ops::Range;
 
-use crate::block::cursor::Cursor;
-use crate::block::ir::{Ir, IrSeg};
+use crate::block::ir::Ir;
 use crate::block::probe::{Start, item_interrupts};
 use crate::block::scan;
 use crate::block::scan::ListMarkerScan;
+use crate::cursor::Cursor;
+use crate::input::IrSeg;
 use crate::pos::{Segment, Span};
 
 use super::Engine;
