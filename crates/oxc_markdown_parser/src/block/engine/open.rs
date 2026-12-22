@@ -83,7 +83,7 @@ impl<'s> Engine<'s> {
                 }
                 // Only a complete one interrupts a paragraph;
                 // a failed attempt leaves the line as paragraph text, whose inline phase may still find one.
-                Some(start @ (Start::Liquid | Start::Expression)) => {
+                Some(start @ (Start::Liquid | Start::Mdx)) => {
                     if let Some(tag) = self.tag_scan(&start, cur, content_end) {
                         self.open_tag(tag);
                     } else {

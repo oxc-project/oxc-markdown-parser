@@ -17,11 +17,13 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { mdxExpressionFromMarkdown } from "mdast-util-mdx-expression";
+import { mdxJsxFromMarkdown } from "mdast-util-mdx-jsx";
 import { gfm } from "micromark-extension-gfm";
 // Deep import (bypassing the exports map): the package index also loads
 // the KaTeX-backed HTML side.
 import { math } from "./node_modules/micromark-extension-math/lib/syntax.js";
 import { mdxExpression } from "micromark-extension-mdx-expression";
+import { mdxJsx } from "micromark-extension-mdx-jsx";
 import { codes } from "micromark-util-symbol";
 // Deep import (bypassing the package's exports map on purpose): only the
 // container form is a default construct — text (`:name`) collides with
@@ -55,11 +57,15 @@ const MARKDOWN = {
 };
 
 // What MDX v3 changes in CommonMark (`micromark-extension-mdx-md`), and the extensions `Constructs::mdx` keeps.
-// `<`, `import` and `export` are text on both sides until the parser has their constructs.
-const acornJsx = acorn.Parser.extend(jsx());
+// `import` and `export` are text on both sides until the parser has their construct.
+const ACORN = {
+  acorn: acorn.Parser.extend(jsx()),
+  acornOptions: { ecmaVersion: 2024, sourceType: "module" },
+};
 const MDX = {
   extensions: [
-    mdxExpression({ acorn: acornJsx, acornOptions: { ecmaVersion: 2024, sourceType: "module" } }),
+    mdxExpression(ACORN),
+    mdxJsx(ACORN),
     { disable: { null: ["autolink", "codeIndented", "htmlFlow", "htmlText"] } },
     gfm({ singleTilde: false }),
     math({ singleDollarTextMath: true }),
@@ -70,8 +76,12 @@ const MDX = {
     mathFromMarkdown(),
     directiveFromMarkdown(),
     mdxExpressionFromMarkdown(),
+    mdxJsxFromMarkdown(),
   ],
 };
+
+// What acorn's tree is needed for: syntax errors, and a spread that is none or not alone.
+const ACORN_RULES = new Set(["acorn", "non-spread", "spread-extra"]);
 
 /**
  * Signatures of each string's mdast, parsed as `dialect`.
@@ -85,7 +95,7 @@ export function signatureAll(inputs, dialect) {
       return signature(md, fromMarkdown(md, options));
     } catch (error) {
       if (error?.ruleId === undefined) throw error;
-      return error.ruleId === "acorn" ? null : "ERROR";
+      return ACORN_RULES.has(error.ruleId) ? null : "ERROR";
     }
   });
 }
@@ -113,6 +123,18 @@ function signature(src, tree) {
     out += "(";
     for (const n of nodes) inline(n);
     out += ")";
+  };
+  // An MDX element's name and attributes; the caller adds its children.
+  const tag = (n) => {
+    out += `jsx{${q(n.name)}}{`;
+    for (const a of n.attributes) {
+      if (a.type === "mdxJsxExpressionAttribute") out += `expr{${q(a.value)}}`;
+      else if (a.value === null || a.value === undefined) out += a.name;
+      else if (typeof a.value === "string") out += `${a.name}=${q(a.value)}`;
+      else out += `${a.name}=expr{${q(a.value.value)}}`;
+      out += ",";
+    }
+    out += "}";
   };
   function block(n) {
     switch (n.type) {
@@ -178,6 +200,10 @@ function signature(src, tree) {
       case "liquidNode":
         out += `liquid{${q(n.value)}}`;
         break;
+      case "mdxJsxFlowElement":
+        tag(n);
+        blocks(n.children);
+        break;
       case "mdxFlowExpression":
         out += `expr{${q(n.value)}}`;
         break;
@@ -239,6 +265,10 @@ function signature(src, tree) {
         break;
       case "footnoteReference":
         out += `fnref{${q(n.identifier)}}`;
+        break;
+      case "mdxJsxTextElement":
+        tag(n);
+        inlines(n.children);
         break;
       case "mdxTextExpression":
         out += `expr{${q(n.value)}}`;

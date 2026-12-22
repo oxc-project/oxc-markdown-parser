@@ -111,7 +111,7 @@ impl Constructs {
     /// `liquid` and `wiki_link` are off: `{{ x }}` is an expression, and `[[<A />]]` holds a tag.
     /// Single-dollar math is on: read as text, the braces in `$x_{i,j}$` would be expressions.
     ///
-    /// TODO: Not usable yet: `mdx_esm` and `mdx_jsx_*` are unimplemented, `import` / `export` and `<` are text.
+    /// TODO: Not usable yet: `mdx_esm` is unimplemented, `import` / `export` are text.
     ///
     /// NOTE: Design:
     /// - The grammar follows `@mdx-js/mdx` v3 (micromark-extension-mdx-*), except where `DIVERGENCES.md` says otherwise.
@@ -119,6 +119,7 @@ impl Constructs {
     ///   micromark asks acorn at each candidate; this crate lexes instead (`syntax/js.rs`),
     ///   and takes no JavaScript parser as a dependency.
     /// - The JavaScript itself is not validated here.
+    ///   (Tags are: their grammar is MDX's own, `syntax/jsx.rs`.)
     ///   The formatter parses each part, and must fail the whole file when one is rejected,
     ///   since the boundary may then be misread.
     pub fn mdx() -> Self {

@@ -21,8 +21,8 @@ pub struct Lexer {
     stack: Vec<Open>,
     next: Next,
     last: Last,
-    /// What a word announced, and how deep the stack was there.
-    pending: Option<(Pending, usize)>,
+    /// What is announced and has not come yet, innermost last, and how deep the stack was there.
+    pending: Vec<(Pending, usize)>,
 }
 
 /// What comes next, by what came before.
@@ -71,8 +71,10 @@ enum Brace {
 enum Pending {
     /// `function` or `class`: the braces that will be its body.
     Body(Brace),
-    /// `case` or `default`: a statement follows its `:`.
+    /// `case`: a statement follows its `:`.
     Case,
+    /// A ternary's `?`: an operand follows its `:`.
+    Ternary,
 }
 
 /// How far a JSX tag is.
@@ -95,8 +97,10 @@ enum Last {
     HeadKeyword,
     /// `=>`: a `{` opens a function's body.
     Arrow,
-    /// `class`: a `(` makes it a method's name.
+    /// `class`: a `(` makes it a method's name, a `:` a property's.
     Class,
+    /// `function`: a `:` makes it a property's name.
+    Function,
     /// A word at a statement's start: a `:` makes it a label.
     Label,
     /// `async`: a `function` after it starts where it does.
@@ -109,7 +113,7 @@ enum Last {
 impl Lexer {
     /// At the start of an expression, past its `{`.
     pub fn new() -> Self {
-        Self { stack: Vec::new(), next: Next::Operand, last: Last::Other, pending: None }
+        Self { stack: Vec::new(), next: Next::Operand, last: Last::Other, pending: Vec::new() }
     }
 
     /// Reads one line (without its line ending),
@@ -136,7 +140,7 @@ impl Lexer {
                     }
                     None => bytes.len(),
                 },
-                Some(&Open::JsxTag(tag)) => self.jsx_tag(bytes, i, tag),
+                Some(&Open::JsxTag(tag)) => self.jsx_tag(line, i, tag),
                 Some(Open::JsxText) => self.jsx_text(bytes, i),
                 _ if bytes[i] == b'}' => {
                     let brace = |it: &Open| matches!(it, Open::Brace(_) | Open::Substitution);
@@ -218,12 +222,7 @@ impl Lexer {
         }
         match b {
             b'{' => {
-                let announced = match self.pending {
-                    // A `case` announced none
-                    Some((Pending::Case, _)) => None,
-                    _ => self.take_pending(),
-                };
-                let brace = match announced {
+                let brace = match self.take_pending(|it| matches!(it, Pending::Body(_))) {
                     Some(Pending::Body(brace)) => brace,
                     // Right after an operand, a method's body
                     _ if statement || !operand || last == Last::Arrow => Brace::Block,
@@ -235,10 +234,19 @@ impl Lexer {
                 }
             }
             b';' if self.in_statements() => self.next = Next::Statement,
+            b':' if matches!(last, Last::Class | Last::Function) => {
+                self.pending.pop();
+            }
             b':' => {
-                if last == Last::Label || self.take_pending() == Some(Pending::Case) {
+                let colon = |it| matches!(it, Pending::Case | Pending::Ternary);
+                if last == Last::Label || self.take_pending(colon) == Some(Pending::Case) {
                     self.next = Next::Statement;
                 }
+            }
+            b'?' if next == Some(b'?') => return i + 2,
+            // Not a `?.`, but one before a number is (`a?.5:b`)
+            b'?' if next != Some(b'.') || bytes.get(i + 2).is_some_and(u8::is_ascii_digit) => {
+                self.announce(Pending::Ternary);
             }
             b'=' if next == Some(b'>') => {
                 self.last = Last::Arrow;
@@ -247,7 +255,7 @@ impl Lexer {
             b'(' | b'[' => {
                 let head = b == b'(' && last == Last::HeadKeyword;
                 if last == Last::Class {
-                    self.pending = None;
+                    self.pending.pop();
                 }
                 self.stack.push(if head { Open::Head } else { Open::Group });
             }
@@ -296,11 +304,16 @@ impl Lexer {
         matches!(self.stack.last(), Some(Open::Brace(brace)) if *brace != Brace::Object)
     }
 
-    /// What a word announced at this depth.
-    fn take_pending(&mut self) -> Option<Pending> {
+    fn announce(&mut self, pending: Pending) {
+        self.pending.push((pending, self.stack.len()));
+    }
+
+    /// The innermost thing announced at this depth, if it is a `wanted` one.
+    fn take_pending(&mut self, wanted: impl Fn(Pending) -> bool) -> Option<Pending> {
         let depth = self.stack.len();
-        let (pending, at) = self.pending.take_if(|(_, at)| *at >= depth)?;
-        (at == depth).then_some(pending)
+        // What was announced in a bracket since closed never came
+        while self.pending.pop_if(|(_, at)| *at > depth).is_some() {}
+        self.pending.pop_if(|(it, at)| *at == depth && wanted(*it)).map(|(it, _)| it)
     }
 
     /// An identifier, a keyword or a number, at `start..end`.
@@ -333,19 +346,26 @@ impl Lexer {
             b"else" | b"do" | b"try" | b"finally" => {
                 self.next = Next::Statement;
             }
-            b"case" | b"default" => {
+            // Elsewhere it is a property's name
+            b"case" if self.in_statements() => {
                 self.next = Next::Operand;
-                self.pending = Some((Pending::Case, self.stack.len()));
+                self.announce(Pending::Case);
+            }
+            // As a label
+            b"default" if self.in_statements() => {
+                self.next = Next::Operand;
+                self.last = Last::Label;
             }
             b"function" => {
                 let statement =
                     if let Last::Async { statement } = last { statement } else { statement };
                 let body = if statement { Brace::Block } else { Brace::Function };
-                self.pending = Some((Pending::Body(body), self.stack.len()));
+                self.announce(Pending::Body(body));
+                self.last = Last::Function;
             }
             b"class" => {
                 let body = if statement { Brace::Block } else { Brace::Object };
-                self.pending = Some((Pending::Body(body), self.stack.len()));
+                self.announce(Pending::Body(body));
                 self.last = Last::Class;
             }
             b"async" => self.last = Last::Async { statement },
@@ -379,10 +399,15 @@ impl Lexer {
         self.last = Last::Other;
     }
 
-    /// One byte of a tag, or a comment in it.
-    fn jsx_tag(&mut self, bytes: &[u8], i: usize, tag: Tag) -> usize {
+    /// One token of a tag, a comment in it or a run of whitespace.
+    fn jsx_tag(&mut self, line: &str, i: usize, tag: Tag) -> usize {
+        let bytes = line.as_bytes();
         let b = bytes[i];
-        let mut now = if tag == Tag::Start && b != b' ' && b != b'\t' { Tag::Opening } else { tag };
+        let (len, word) = word_or_space(&line[i..]);
+        if len > 0 && !word {
+            return i + len;
+        }
+        let mut now = if tag == Tag::Start { Tag::Opening } else { tag };
         match (b, bytes.get(i + 1)) {
             (b'/', Some(b'/')) => return bytes.len(),
             (b'/', Some(b'*')) => {
@@ -416,20 +441,8 @@ impl Lexer {
             b'<' => self.stack.push(Open::JsxTag(Tag::Start)),
             _ => {}
         }
-        i + 1
+        i + len.max(1)
     }
-}
-
-/// Where the expression whose code starts at `at` in `text` ends: its `}`.
-/// For text whose lines are contiguous, joined with `\n`.
-pub fn expression_end(text: &str, at: usize) -> Option<usize> {
-    let mut lexer = Lexer::new();
-    let mut start = at;
-    text[at..].split('\n').find_map(|line| {
-        let end = lexer.line(line).map(|end| start + end);
-        start += line.len() + 1;
-        end
-    })
 }
 
 /// Where a string's content from `i` ends: past its `quote`, or the end of the line;
@@ -451,7 +464,7 @@ fn line_comment_end(line: &str, i: usize) -> usize {
     line[i..].find(['\u{2028}', '\u{2029}']).map_or(line.len(), |at| i + at)
 }
 
-/// Where the regular expression at `i` ends, flags aside (they read as a word);
+/// Where the regular expression at `i` ends, its flags included;
 /// `None` when nothing closes it on the line.
 fn regex_end(bytes: &[u8], i: usize) -> Option<usize> {
     let mut class = false;
@@ -461,7 +474,10 @@ fn regex_end(bytes: &[u8], i: usize) -> Option<usize> {
             b'\\' => p += 1,
             b'[' => class = true,
             b']' => class = false,
-            b'/' if !class => return Some(p + 1),
+            b'/' if !class => {
+                let flags = bytes[p + 1..].iter().take_while(|b| b.is_ascii_alphanumeric()).count();
+                return Some(p + 1 + flags);
+            }
             _ => {}
         }
         p += 1;
@@ -489,6 +505,17 @@ fn word_or_space(s: &str) -> (usize, bool) {
 mod tests {
     use super::*;
 
+    /// Where the code's `}` is, over as many lines as it takes.
+    fn expression_end(code: &str) -> Option<usize> {
+        let mut lexer = Lexer::new();
+        let mut start = 0;
+        code.split('\n').find_map(|line| {
+            let end = lexer.line(line).map(|end| start + end);
+            start += line.len() + 1;
+            end
+        })
+    }
+
     /// `¦` marks the end each expression should have.
     #[test]
     fn ends_at_the_closing_brace() {
@@ -513,6 +540,7 @@ mod tests {
             "a.if / b¦}/.test(a)}",
             "[a] / b¦}/}",
             "typeof /}/¦}",
+            "() => { a ? b ? c : /d/u : {} / e }¦}/ }",
             "() => { if (a) {} /}/.test(b) }¦}",
             "() => { if (a) /}/.test(b) }¦}",
             "() => { if (a) {} else {} /`/.test(b) }¦} `",
@@ -521,6 +549,13 @@ mod tests {
             "() => { a\n{} /}/.test(b) }¦}",
             "() => { a: {} /}/.test(b) }¦}",
             "() => { switch (a) { case b: {} /}/.test(b) } }¦}",
+            "() => { switch (a) { case b ? c : {} / /}/: {} /}/.test(d) } }¦}",
+            "() => { switch (a) { default: {} /}/.test(b) } }¦}",
+            "() => { a?.5:b; a?.b; a ?? b; c: {} /}/.test(d) }¦}",
+            "(function(a = class {}) {} / b)¦}/ }",
+            "<a>'<\u{a0}/a>¦}",
+            "<é ü=' '/>¦}",
+            "{class: {} / b, function: {} / b, case: {} / b, default: {} / b}¦}/ }",
             "() => { switch (a) { case {} / b: {} /}/.test(c) } }¦}",
             "() => { function f(a = {}) {} /}/.test(b) }¦}",
             "() => { async function f() {} /}/.test(b) }¦}",
@@ -555,7 +590,7 @@ mod tests {
             "a // \u{2028} ¦}",
         ] {
             assert_eq!(
-                expression_end(&marked.split('¦').collect::<String>(), 0),
+                expression_end(&marked.split('¦').collect::<String>()),
                 marked.find('¦'),
                 "{marked:?}"
             );
@@ -566,7 +601,7 @@ mod tests {
     fn unclosed() {
         for code in ["", "a", "{}", "`}", "'}", "/* }", "<a>}", "<a b='}", "(a", "// }"] {
             // A string ends with its line, so its `}` is not seen again
-            assert_eq!(expression_end(code, 0), None, "{code:?}");
+            assert_eq!(expression_end(code), None, "{code:?}");
         }
     }
 }

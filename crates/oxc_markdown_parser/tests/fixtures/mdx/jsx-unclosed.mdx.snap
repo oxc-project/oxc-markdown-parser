@@ -1,0 +1,10 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..16]
+  Blockquote [0..9]
+    MdxJsx [2..9] opening=[2..5] "<A>" name=[[3..4] "A"] self_closing=false
+      Paragraph [8..9]
+        Text [8..9] "b"
+blanks: [10..10]
+diagnostic: expected a closing tag for this element before its parent ends at 2..5

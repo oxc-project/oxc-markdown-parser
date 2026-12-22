@@ -11,16 +11,16 @@
 //! Each step is one method of [`Engine`]; `line` only sequences them.
 //! Blocks close and attach to their container in `close.rs`.
 //! Extension constructs with their own continuation rules live beside it:
-//! `table.rs` (header stealing, row continuation), `liquid.rs` and `expression.rs` (multi-line validation).
+//! `table.rs` (header stealing, row continuation), `liquid.rs` and `mdx.rs` (multi-line validation).
 
 mod close;
-mod expression;
 mod liquid;
+mod mdx;
 mod open;
 mod state;
 mod table;
 
-pub use expression::EXPRESSION_INDENT;
+pub use mdx::{Run, RunStep};
 pub use state::BlankLines;
 
 use crate::diagnostic::Diagnostic;
@@ -57,8 +57,8 @@ pub struct Engine<'s> {
     /// Stack-dependent rejections (container mismatch, interrupt) are not cacheable
     /// by position and stay unrecorded.
     liquid_dead: [u32; 2],
-    /// Up to this offset no container starts: lines a failed attempt at an MDX expression has read
-    /// (see `Engine::expression_scan`).
+    /// Up to this offset no container starts: lines a failed attempt at flow MDX has read
+    /// (see `Engine::mdx_scan`).
     no_container_to: u32,
     diagnostics: Vec<Diagnostic>,
 }
@@ -257,15 +257,15 @@ impl<'s> Engine<'s> {
         }
         let directive_between =
             self.stack[matched..].iter().any(|c| matches!(c, OpenContainer::Directive { .. }));
-        // So does an MDX expression, where a paragraph keeps the unmatched containers open.
+        // So does flow MDX, where a paragraph keeps the unmatched containers open.
         // One over several lines needs their prefixes on the others, and then opens inside them:
         // nothing closed them while it was read, as with a type 7 tag below.
-        if matches!(start, Some(Start::Expression))
+        if matches!(start, Some(Start::Mdx))
             && let Some(c) = flow
             && !directive_between
             && matches!(self.leaf, Some(Leaf::Paragraph { .. }))
         {
-            match self.expression_scan(c, content_end) {
+            match self.mdx_scan(c, content_end) {
                 Some(tag) if tag.last_line_end != content_end => {
                     self.open_tag(tag);
                     return true;
@@ -469,12 +469,12 @@ impl<'s> Engine<'s> {
         matches!(matched, StackMatch::Prefixes(m) if m == self.stack.len()).then_some((cur, end))
     }
 
-    /// The complete liquid tag or MDX expression at `cur`, by what was probed there.
+    /// The complete liquid tag or flow MDX at `cur`, by what was probed there.
     /// `None` leaves the line to the paragraph or the table, whose text may still hold one.
     fn tag_scan(&mut self, start: &Start, cur: Cursor<'s>, content_end: u32) -> Option<Tag> {
         match start {
             Start::Liquid => self.liquid_scan(cur, content_end),
-            Start::Expression => self.expression_scan(cur, content_end),
+            Start::Mdx => self.mdx_scan(cur, content_end),
             _ => None,
         }
     }

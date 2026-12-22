@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_markdown_parser/tests/ast.rs
 ---
-Root [0..182]
+Root [0..113]
   Paragraph [0..44]
     Text [0..15] "Single dollar: "
     MathSpan [15..24]
@@ -20,10 +20,4 @@ Root [0..182]
     Link [98..111] kind=inline dest=[106..110] "#top" angle=false
       Text [99..104] "[Top]"
     Text [111..112] "."
-  Paragraph [114..181]
-    Text [114..132] "Not an autolink: <"
-    AutolinkLiteral [132..152] "https://example.com>"
-    Text [152..158] ", but "
-    AutolinkLiteral [158..177] "https://example.com"
-    Text [177..181] " is."
-blanks: [45..45] [67..67] [113..113]
+blanks: [45..45] [67..67]

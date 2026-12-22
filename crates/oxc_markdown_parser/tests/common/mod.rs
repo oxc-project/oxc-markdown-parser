@@ -179,15 +179,11 @@ fn walk_block(block: &Block<'_>, v: &mut impl Visitor) {
         }
         Block::MdxEsm(MdxEsm { span }) => v.enter("MdxEsm", *span, vec![]),
         Block::MdxExpression(n) => {
-            let MdxExpression { pieces, span } = &**n;
-            v.enter("MdxExpression", *span, vec![Fact::Segments("pieces", pieces)]);
+            expression("MdxExpression", n, v);
         }
         Block::MdxJsx(n) => {
-            let MdxJsxFlow { opening, closing, children, span } = &**n;
-            let mut facts = vec![Fact::Span("opening", *opening)];
-            facts.extend(optional("closing", *closing));
-            v.enter("MdxJsx", *span, facts);
-            walk_blocks(children, v);
+            element(n, v);
+            walk_blocks(&n.children, v);
         }
     }
     v.exit();
@@ -197,6 +193,45 @@ fn walk_inlines(inlines: &[Inline<'_>], v: &mut impl Visitor) {
     for inline in inlines {
         walk_inline(inline, v);
     }
+}
+
+/// Enters an element; its tag's attributes are its first children.
+fn element<N>(n: &MdxJsxElement<'_, N>, v: &mut impl Visitor) {
+    let MdxJsxElement { opening, closing, children: _, span } = n;
+    let MdxJsxTag { name, attributes, self_closing, pieces, span: tag } = opening;
+    let mut facts = vec![Fact::Span("opening", *tag), Fact::Spans("name", name)];
+    facts.push(Fact::Str("self_closing", self_closing.to_string()));
+    facts.extend(optional("closing", *closing));
+    if pieces.len() > 1 {
+        facts.push(Fact::Segments("pieces", pieces));
+    }
+    v.enter("MdxJsx", *span, facts);
+    for attribute in attributes {
+        match attribute {
+            MdxJsxAttribute::Spread(n) => expression("Spread", n, v),
+            MdxJsxAttribute::Named(n) => {
+                let MdxJsxNamedAttribute { name, value, span } = &**n;
+                v.enter("Attribute", *span, vec![Fact::Spans("name", name)]);
+                match value {
+                    Some(MdxJsxAttributeValue::Expression(n)) => {
+                        expression("Expression", n, v);
+                        v.exit();
+                    }
+                    Some(MdxJsxAttributeValue::String(MdxJsxString { pieces, span })) => {
+                        v.enter("String", *span, vec![Fact::Segments("pieces", pieces)]);
+                        v.exit();
+                    }
+                    None => {}
+                }
+            }
+        }
+        v.exit();
+    }
+}
+
+fn expression(name: &'static str, n: &MdxExpression<'_>, v: &mut impl Visitor) {
+    let MdxExpression { pieces, span } = n;
+    v.enter(name, *span, vec![Fact::Segments("pieces", pieces)]);
 }
 
 fn destination_facts(destination: &Destination) -> [Fact<'static>; 2] {
@@ -295,19 +330,15 @@ fn walk_inline(inline: &Inline<'_>, v: &mut impl Visitor) {
             v.enter("Liquid", *span, vec![Fact::Segments("pieces", pieces)]);
         }
         Inline::MdxExpression(n) => {
-            let MdxExpression { pieces, span } = &**n;
-            v.enter("MdxExpression", *span, vec![Fact::Segments("pieces", pieces)]);
+            expression("MdxExpression", n, v);
         }
         Inline::DirectiveAttributes(n) => {
             let DirectiveAttributes { pieces, span } = &**n;
             v.enter("DirectiveAttributes", *span, vec![Fact::Segments("pieces", pieces)]);
         }
         Inline::MdxJsx(n) => {
-            let MdxJsxText { opening, closing, children, span } = &**n;
-            let mut facts = vec![Fact::Span("opening", *opening)];
-            facts.extend(optional("closing", *closing));
-            v.enter("MdxJsx", *span, facts);
-            walk_inlines(children, v);
+            element(n, v);
+            walk_inlines(&n.children, v);
         }
     }
     v.exit();

@@ -21,6 +21,7 @@ pub mod ast;
 mod block;
 mod diagnostic;
 mod inline;
+mod mdx;
 mod options;
 mod parser;
 mod pos;

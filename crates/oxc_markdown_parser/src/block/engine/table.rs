@@ -21,7 +21,7 @@ impl<'s> Engine<'s> {
         let start = cur.flow_start(&self.constructs);
         let row_at = match start.map(|c| (c, self.probe(c, false))) {
             Some((c, None)) => Some(c),
-            Some((c, Some(start @ (Start::Liquid | Start::Expression)))) => {
+            Some((c, Some(start @ (Start::Liquid | Start::Mdx)))) => {
                 if let Some(tag) = self.tag_scan(&start, c, content_end) {
                     self.open_tag(tag);
                     return true;

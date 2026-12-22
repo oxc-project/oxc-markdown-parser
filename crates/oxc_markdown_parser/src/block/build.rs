@@ -10,7 +10,9 @@ use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
-use crate::inline::RefMap;
+use crate::inline::input::Input;
+use crate::inline::{Leaf, RefMap, Scratch};
+use crate::mdx::{Item, Siblings};
 use crate::options::Constructs;
 use crate::pos::Span;
 
@@ -29,7 +31,7 @@ pub fn build<'a>(
     refs: &RefMap,
     diagnostics: Vec<Diagnostic>,
 ) -> (Root<'a>, Vec<Diagnostic>) {
-    let scratch = RefCell::new(crate::inline::Scratch::new(diagnostics));
+    let scratch = RefCell::new(Scratch::new(diagnostics));
     let cx = Cx { allocator, source, blanks, refs, constructs, scratch };
     let children = cx.blocks(irs);
     (Root { children, span }, cx.scratch.into_inner().diagnostics)
@@ -41,16 +43,27 @@ struct Cx<'x, 'a> {
     blanks: &'x [Span],
     refs: &'x RefMap,
     constructs: &'x Constructs,
-    scratch: RefCell<crate::inline::Scratch>,
+    scratch: RefCell<Scratch>,
 }
 
 impl<'a> Cx<'_, 'a> {
     fn blocks(&self, irs: Vec<Ir>) -> ArenaVec<'a, Block<'a>> {
-        let mut out = ArenaVec::with_capacity_in(irs.len(), &self.allocator);
+        let mut out = Siblings::new(self.allocator, irs.len());
         for ir in irs {
-            out.push(self.block(ir));
+            match ir {
+                Ir::Mdx { items, segments, .. } => self.mdx(items, &segments, &mut out),
+                ir => out.push(self.block(ir)),
+            }
         }
-        out
+        out.finish(self.allocator, &mut self.scratch.borrow_mut().diagnostics)
+    }
+
+    fn mdx(&self, items: Vec<Item>, segments: &[super::IrSeg], out: &mut Siblings<'a, Block<'a>>) {
+        let Scratch { input, diagnostics, .. } = &mut *self.scratch.borrow_mut();
+        let input = Input::new(self.source, segments, input);
+        for item in items {
+            out.item(self.allocator, &input, item, diagnostics);
+        }
     }
 
     /// `new_in` + `extend`: no arena reservation for the common no-lazy-lines case
@@ -61,10 +74,11 @@ impl<'a> Cx<'_, 'a> {
         out
     }
 
-    fn inlines(&self, segments: &[super::IrSeg]) -> ArenaVec<'a, Inline<'a>> {
+    fn inlines(&self, leaf: Leaf, segments: &[super::IrSeg]) -> ArenaVec<'a, Inline<'a>> {
         crate::inline::inlines(
             self.allocator,
             self.source,
+            leaf,
             segments,
             self.refs,
             self.constructs,
@@ -76,7 +90,7 @@ impl<'a> Cx<'_, 'a> {
         match ir {
             Ir::Paragraph { segments, span } => {
                 let lazy_lines = self.lazy_lines(&segments);
-                let children = self.inlines(&segments);
+                let children = self.inlines(Leaf::Paragraph, &segments);
                 Block::Paragraph(ArenaBox::new_in(
                     Paragraph { children, lazy_lines, span },
                     &self.allocator,
@@ -89,7 +103,8 @@ impl<'a> Cx<'_, 'a> {
                     }
                     None => HeadingKind::Atx,
                 };
-                let children = self.inlines(&segments);
+                let leaf = if underline.is_some() { Leaf::Paragraph } else { Leaf::Line };
+                let children = self.inlines(leaf, &segments);
                 Block::Heading(ArenaBox::new_in(
                     Heading { level, kind, children, span },
                     &self.allocator,
@@ -153,7 +168,10 @@ impl<'a> Cx<'_, 'a> {
                     for cell in row.cells {
                         let seg =
                             super::IrSeg { seg: crate::pos::Segment::new(cell, 0), lazy: false };
-                        cells.push(TableCell { children: self.inlines(&[seg]), span: cell });
+                        cells.push(TableCell {
+                            children: self.inlines(Leaf::Line, &[seg]),
+                            span: cell,
+                        });
                     }
                     children.push(TableRow { children: cells, span: row.span });
                 }
@@ -167,13 +185,7 @@ impl<'a> Cx<'_, 'a> {
                 let pieces = ArenaVec::from_iter_in(pieces, &self.allocator);
                 Block::Liquid(ArenaBox::new_in(Liquid { pieces, span }, &self.allocator))
             }
-            Ir::MdxExpression { pieces, span } => {
-                let pieces = ArenaVec::from_iter_in(pieces, &self.allocator);
-                Block::MdxExpression(ArenaBox::new_in(
-                    MdxExpression { pieces, span },
-                    &self.allocator,
-                ))
-            }
+            Ir::Mdx { .. } => unreachable!("`blocks` takes it apart"),
             Ir::ContainerDirective { opening, closing, children, span } => {
                 let children = self.blocks(children);
                 Block::ContainerDirective(ArenaBox::new_in(

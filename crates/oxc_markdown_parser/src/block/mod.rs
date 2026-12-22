@@ -19,5 +19,5 @@ mod scan;
 
 pub use build::build;
 pub use cursor::Cursor;
-pub use engine::{EXPRESSION_INDENT, Engine};
+pub use engine::Engine;
 pub use ir::IrSeg;

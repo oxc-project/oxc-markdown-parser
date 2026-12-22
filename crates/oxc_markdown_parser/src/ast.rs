@@ -50,7 +50,7 @@ pub enum Block<'a> {
     ContainerDirective(ArenaBox<'a, ContainerDirective<'a>>),
     MdxEsm(MdxEsm),
     MdxExpression(ArenaBox<'a, MdxExpression<'a>>),
-    MdxJsx(ArenaBox<'a, MdxJsxFlow<'a>>),
+    MdxJsx(ArenaBox<'a, MdxJsxElement<'a, Block<'a>>>),
 }
 
 impl Block<'_> {
@@ -106,7 +106,7 @@ pub enum Inline<'a> {
     MdxExpression(ArenaBox<'a, MdxExpression<'a>>),
     /// `{…}` right after `:name` or `:name[…]` in MDX.
     DirectiveAttributes(ArenaBox<'a, DirectiveAttributes<'a>>),
-    MdxJsx(ArenaBox<'a, MdxJsxText<'a>>),
+    MdxJsx(ArenaBox<'a, MdxJsxElement<'a, Inline<'a>>>),
 }
 
 impl Inline<'_> {
@@ -577,24 +577,72 @@ pub struct DirectiveAttributes<'a> {
     pub span: Span,
 }
 
-/// An MDX JSX element at flow level.
-/// Tags stay raw for embedded formatting; children are markdown blocks.
+/// An MDX JSX element.
+///
+/// A block, its children blocks, when tags and expressions alone fill the lines of its tags
+/// (with no two expressions in a row); otherwise in text, its children inlines (`<A>text</A>`).
 #[derive(Debug)]
-pub struct MdxJsxFlow<'a> {
-    /// The opening (or self-closing) tag, raw.
-    pub opening: Span,
-    /// The closing tag, raw. `None` when self-closing.
+pub struct MdxJsxElement<'a, N> {
+    pub opening: MdxJsxTag<'a>,
+    /// The closing tag; `None` for `<A />`, or after a syntax error.
+    /// It holds the opening one's name and nothing else; to print it, use that:
+    /// over several lines in a container, this has the prefixes in it.
     pub closing: Option<Span>,
-    pub children: ArenaVec<'a, Block<'a>>,
+    pub children: ArenaVec<'a, N>,
     pub span: Span,
 }
 
-/// An MDX JSX element in text.
-/// Children are inline markdown.
+/// An opening (or self-closing) tag. Its grammar is MDX's own: do not print it through a JavaScript parser.
 #[derive(Debug)]
-pub struct MdxJsxText<'a> {
-    pub opening: Span,
-    pub closing: Option<Span>,
-    pub children: ArenaVec<'a, Inline<'a>>,
+pub struct MdxJsxTag<'a> {
+    /// `a`, `a.b-c` or `a:b`; empty for a fragment.
+    /// One piece, unless whitespace is around a `.` or `:` in it (`a . b` is three), which is not the name's.
+    pub name: ArenaVec<'a, Span>,
+    pub attributes: ArenaVec<'a, MdxJsxAttribute<'a>>,
+    pub self_closing: bool,
+    /// The whole tag verbatim, one segment per line.
+    pub pieces: ArenaVec<'a, Segment>,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub enum MdxJsxAttribute<'a> {
+    Named(ArenaBox<'a, MdxJsxNamedAttribute<'a>>),
+    /// `{...a}`, the dots part of the code.
+    /// It is not one expression to JavaScript, but an object's only member, and it cannot be empty.
+    Spread(ArenaBox<'a, MdxExpression<'a>>),
+}
+
+impl MdxJsxAttribute<'_> {
+    pub fn span(&self) -> Span {
+        match self {
+            MdxJsxAttribute::Named(n) => n.span,
+            MdxJsxAttribute::Spread(n) => n.span,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct MdxJsxNamedAttribute<'a> {
+    /// `a` or `a:b`, in pieces as [`MdxJsxTag::name`].
+    pub name: ArenaVec<'a, Span>,
+    pub value: Option<MdxJsxAttributeValue<'a>>,
+    pub span: Span,
+}
+
+#[derive(Debug)]
+pub enum MdxJsxAttributeValue<'a> {
+    String(MdxJsxString<'a>),
+    /// It cannot be empty, unlike an expression anywhere else.
+    Expression(MdxExpression<'a>),
+}
+
+/// An attribute's string.
+#[derive(Debug)]
+pub struct MdxJsxString<'a> {
+    /// The text between the quotes, one segment per line, character references not decoded.
+    /// A continuation line has lost all of its indent: its value has none.
+    pub pieces: ArenaVec<'a, Segment>,
+    /// Quotes included.
     pub span: Span,
 }

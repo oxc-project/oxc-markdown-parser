@@ -59,7 +59,7 @@ Two phases, three steps:
 
 1. Block phase (`src/block/engine/`): cmark-style container-stack line loop.
    `mod.rs` sequences the per-line steps, `open.rs` / `close.rs` open and close blocks, `state.rs` holds the enums;
-   `table.rs`, `liquid.rs` and `expression.rs` (MDX) are the extension constructs with their own continuation rules.
+   `table.rs`, `liquid.rs` and `mdx.rs` (tags and expressions) are the extension constructs with their own continuation rules.
    `src/block/probe.rs` is the single table of block starts (priority-ordered, construct-gated); every "what does this line open" question goes through it,
    `src/block/lexical.rs` included (the public facade for formatters).
    A new block construct is one `Start` variant, one probe row, one opener, one scanner in `src/block/scan/`.
@@ -71,6 +71,8 @@ Two phases, three steps:
    `*_~` runs and brackets are recorded and resolved by `emphasis.rs` / `link.rs`, the tree is built once at the end (`lower.rs`).
    A scan that can fail far from where it started caches the dead end (`liquid_exhausted`, `wiki_dead`, `not_trail_until`).
 
+MDX tags are found one by one, as micromark does; `src/mdx.rs` makes elements of them while either phase builds a parent's children.
+
 Shared grammar lives once, in `src/syntax/`:
 - `link_target.rs`: destination / title / label scanning for refdefs and inline links
 - `liquid.rs`: `{% %}` / `{{ }}` delimiters for the flow and text constructs
@@ -79,6 +81,7 @@ Shared grammar lives once, in `src/syntax/`:
 - `decode.rs` (+ `entities.rs`): escapes + entities, public
 - `label.rs`: label normalization, public
 - `js.rs`: the JavaScript lexer that finds where an MDX expression ends, a line at a time
+- `jsx.rs`: the tag grammar of MDX's JSX, a line at a time
 - `directive.rs`: the `{…}` MDX must not read as an expression, a text or leaf directive's attributes
 
 ## Invariants
