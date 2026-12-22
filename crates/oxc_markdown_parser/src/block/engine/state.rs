@@ -55,7 +55,7 @@ pub(super) enum Leaf {
     /// so no `end` field is carried.
     Paragraph {
         segments: Vec<IrSeg>,
-        /// The last (non-lazy) line carried 4+ columns of indent;
+        /// The last line carried 4+ columns of indent;
         /// such a line is never stolen as a table header row.
         last_deep: bool,
     },

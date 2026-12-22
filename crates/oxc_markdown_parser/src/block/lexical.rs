@@ -103,7 +103,7 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
 ///
 /// [`line_start`] reports any delimiter-shaped line as [`LineStart::TableDelimiterRow`];
 /// the row steals `header` only when their cell counts match, otherwise both stay paragraph text
-/// (the engine's `try_start_table`, which also rules out a lazy or deep header).
+/// (the engine's `try_start_table`, which also rules out a lazy delimiter row or a deep header).
 pub fn table_delimiter_activates(constructs: &Constructs, header: &str, row: &str) -> bool {
     flow_tail(header).is_some()
         && matches!(
