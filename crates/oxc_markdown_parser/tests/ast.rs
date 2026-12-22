@@ -1,4 +1,5 @@
 //! AST snapshots: one compact tree per fixture, spans and style facts included.
+//! `.mdx` fixtures parse in MDX mode.
 //!
 //! The HTML-based suites (conformance, differential) never see spans, segment
 //! padding, lazy lines or reference kinds; this is where those are pinned.
@@ -8,7 +9,7 @@ mod common;
 
 use std::{fmt::Write as _, fs};
 
-use common::{Fact, Visitor, walk_root};
+use common::{Fact, Visitor, options_for, walk_root};
 use insta::{Settings, assert_snapshot, glob};
 use oxc_markdown_parser::{Allocator, Parser, Span};
 
@@ -83,10 +84,10 @@ impl Visitor for Printer<'_> {
 
 #[test]
 fn ast_snapshots() {
-    glob!("fixtures/**/*.md", |path| {
+    glob!("fixtures/**/*.{md,mdx}", |path| {
         let source = fs::read_to_string(path).unwrap();
         let allocator = Allocator::default();
-        let ret = Parser::new(&allocator, &source).parse();
+        let ret = Parser::with_options(&allocator, &source, options_for(path)).parse();
         let mut printer = Printer { source: &source, out: String::new(), depth: 0 };
         walk_root(&ret.root, &mut printer);
         if !ret.blanks.is_empty() {

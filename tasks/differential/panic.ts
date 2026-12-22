@@ -4,8 +4,8 @@
 // characters directly abutting markdown syntax characters, combining marks,
 // controls, NUL, BMP-edge and astral characters — and feeds them through
 // the `sig-batch` binary. A crash (non-zero exit / short output)
-// fails. Usage: node tasks/differential/panic.ts [count] [seed]
-import { Rng, makeCorpus, signatureOurs } from "./harness.ts";
+// fails. Usage: node tasks/differential/panic.ts [count] [seed] [markdown|mdx]
+import { DIALECT, Rng, makeCorpus, signatureOurs } from "./harness.ts";
 
 const CHARS = [
   // Markdown syntax
@@ -93,7 +93,7 @@ function main(): number {
       return 1;
     }
   }
-  console.log(`panic fuzz: ${count} inputs survived (seed ${seed})`);
+  console.log(`panic fuzz: ${count} inputs survived (${DIALECT}, seed ${seed})`);
   return 0;
 }
 

@@ -1,0 +1,26 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..194]
+  Paragraph [0..44]
+    Text [0..15] "Single dollar: "
+    MathSpan [15..24]
+      pieces[0] [15..24] "$x_{i,j}$"
+    Text [24..34] " and from "
+    MathSpan [34..41]
+      pieces[0] [34..41] "$5 to $"
+    Text [41..44] "10."
+  Paragraph [46..78]
+    Text [46..78] "Not liquid: {% t %} and {{ v }}."
+  Paragraph [80..124]
+    Text [80..110] "Not a wiki link: [[Page]] and "
+    Link [110..123] kind=inline dest=[118..122] "#top" angle=false
+      Text [111..116] "[Top]"
+    Text [123..124] "."
+  Paragraph [126..193]
+    Text [126..144] "Not an autolink: <"
+    AutolinkLiteral [144..164] "https://example.com>"
+    Text [164..170] ", but "
+    AutolinkLiteral [170..189] "https://example.com"
+    Text [189..193] " is."
+blanks: [45..45] [79..79] [125..125]

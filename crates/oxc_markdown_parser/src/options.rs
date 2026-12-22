@@ -19,7 +19,9 @@ pub struct Constructs {
     /// `<https://example.com>` / `<user@example.com>`. Syntax error in MDX.
     pub autolink: bool,
     /// 4-space indented code blocks.
-    /// In MDX the indent is an ordinary paragraph (continuation) instead.
+    /// In MDX the indent means nothing:
+    /// every limit that only exists to tell a construct from indented code goes with it
+    /// (a block start, a container prefix or a closing fence at any depth, any spacing after a list marker).
     pub code_indented: bool,
     /// HTML blocks (CommonMark types 1–7).
     /// In MDX `<` at flow start is JSX.
@@ -106,32 +108,27 @@ impl Constructs {
     /// MDX mode: `autolink` / `code_indented` / `html_flow` / `html_text` off, the `mdx_*` family on.
     /// Unlike markdown mode, parsing can emit diagnostics (MDX has syntax errors; CommonMark does not).
     ///
-    /// TODO: Not usable yet: the `mdx_*` constructs are unimplemented,
-    /// and disabling `code_indented` must also lift micromark's 4-space/3-column indent limits engine-wide (currently hardcoded),
-    /// so this preset misparses e.g. `    # hi`.
+    /// `liquid` and `wiki_link` are off: `{{ x }}` is an expression, and `[[<A />]]` holds a tag.
+    /// Single-dollar math is on: read as text, the braces in `$x_{i,j}$` would be expressions.
+    ///
+    /// TODO: Not usable yet: the `mdx_*` constructs are unimplemented, `{` and `<` are text.
     ///
     /// NOTE: Design:
-    /// - Expression boundaries need JavaScript lexing (`{"}"}`, `{/* } */}`, template literals),
-    ///   so this preset lives behind an `mdx` cargo feature that adds `oxc_parser` as an optional dependency.
-    ///   No injection point: the scanner is this crate's own module, tested here.
-    ///   The oxc workspace patches `oxc_parser` to its path crate, as it does `oxc_allocator`.
-    /// - Semantics follow Prettier's MDX v3 parser (prettier/prettier#18533, micromark-extension-mdx-*):
-    ///   - `{expr}` (flow, text, JSX attribute values): at each candidate `}`,
-    ///     the text so far must be a complete expression (`Parser::parse_expression`, which rejects trailing content);
-    ///     otherwise continue to the next `}`, and fail at EOF.
-    ///   - `import` / `export`: ends at a blank line unless the parse error is at the end of input
-    ///     (label start == length, or an `Unterminated ...` lexer error), then continue past it.
-    ///     Prettier's `dummyAcorn` does not validate the body, so neither do we.
-    ///   - JSX tags are lexed here; only their `{...}` attribute values consult the scanner.
-    ///   - A hand-written brace scanner would agree on every input Prettier can format
-    ///     (they differ only inside invalid JS, where Prettier throws),
-    ///     which is why `oxc_lexer`, once published, can replace the probing without changing fixtures.
+    /// - The grammar follows `@mdx-js/mdx` v3 (micromark-extension-mdx-*), except where `DIVERGENCES.md` says otherwise.
+    /// - Where an expression or ESM block ends depends on JavaScript (`{"}"}`, `{/* } */}`, template literals).
+    ///   micromark asks acorn at each candidate; this crate lexes instead, and takes no JavaScript parser as a dependency.
+    /// - The JavaScript itself is not validated here.
+    ///   The formatter parses each part, and must fail the whole file when one is rejected,
+    ///   since the boundary may then be misread.
     pub fn mdx() -> Self {
         Self {
             autolink: false,
             code_indented: false,
             html_flow: false,
             html_text: false,
+            math_text_single_dollar: true,
+            liquid: false,
+            wiki_link: false,
             mdx_esm: true,
             mdx_expression_flow: true,
             mdx_expression_text: true,

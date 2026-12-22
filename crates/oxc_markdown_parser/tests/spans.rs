@@ -12,8 +12,8 @@
 
 mod common;
 
-use common::{Fact, Visitor, walk_root};
-use oxc_markdown_parser::{Allocator, Parser, Span};
+use common::{Fact, Visitor, options_for, walk_root};
+use oxc_markdown_parser::{Allocator, Parser, ParserOptions, Span};
 
 struct Open {
     name: &'static str,
@@ -103,9 +103,9 @@ impl Visitor for Checker<'_> {
     }
 }
 
-fn assert_invariants(source: &str) {
+fn assert_invariants(source: &str, options: ParserOptions) {
     let allocator = Allocator::default();
-    let ret = Parser::new(&allocator, source).parse();
+    let ret = Parser::with_options(&allocator, source, options).parse();
     let mut checker = Checker { source, stack: vec![], errors: vec![] };
     walk_root(&ret.root, &mut checker);
     let mut prev = 0;
@@ -125,8 +125,8 @@ fn assert_invariants(source: &str) {
 
 #[test]
 fn fixtures() {
-    insta::glob!("fixtures/**/*.md", |path| {
-        assert_invariants(&std::fs::read_to_string(path).unwrap());
+    insta::glob!("fixtures/**/*.{md,mdx}", |path| {
+        assert_invariants(&std::fs::read_to_string(path).unwrap(), options_for(path));
     });
 }
 
@@ -240,6 +240,7 @@ fn token_soup() {
         for _ in 0..len {
             source.push_str(TOKENS[(rng(&mut state) as usize) % TOKENS.len()]);
         }
-        assert_invariants(&source);
+        assert_invariants(&source, ParserOptions::markdown());
+        assert_invariants(&source, ParserOptions::mdx());
     }
 }

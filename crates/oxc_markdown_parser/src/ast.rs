@@ -243,6 +243,7 @@ pub struct ListItem<'a> {
     /// (CommonMark caps them at 999,999,999; arithmetic on them overflows).
     pub marker: Span,
     /// Spaces between the marker and the content, for aligned-list judgment.
+    /// At most 4 with `code_indented`; without it there is no limit, and a run past 255 reads as 255.
     pub padding: u8,
     /// GFM task list checkbox, when the item starts with one.
     /// The first paragraph begins after the checkbox and the whitespace before same-line content;
@@ -539,7 +540,7 @@ pub struct Liquid<'a> {
 }
 
 /// An MDX `import`/`export` statement.
-/// The parser only establishes the boundary (via the host's JS parser callback);
+/// The parser only establishes the boundary;
 /// the content stays raw for embedded formatting.
 #[derive(Clone, Copy, Debug)]
 pub struct MdxEsm {

@@ -78,7 +78,7 @@ impl<'s> Engine<'s> {
             // Prettier's liquid is not `concrete`:
             // a container starting on a continuation line interrupts the attempt.
             if next
-                .flow_start()
+                .flow_start(&self.constructs)
                 .is_some_and(|c| self.probe(c.tail(), false).is_some_and(|s| s.is_container()))
             {
                 return None;

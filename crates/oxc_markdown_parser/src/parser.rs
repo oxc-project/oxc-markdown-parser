@@ -10,7 +10,7 @@
 //!
 //! - `<` at flow start / in text: HTML block / inline HTML vs MDX JSX
 //! - `{` in flow / text: literal text (or liquid) vs MDX expression
-//! - 4-space indent at flow start: indented code vs paragraph continuation
+//! - 4-space indent at flow start: indented code vs no meaning at all (any construct starts there)
 //!
 //! Everything else (GFM, math, wiki-link, liquid, directives) is an ordinary construct
 //! added to the block or inline scan under its flag.

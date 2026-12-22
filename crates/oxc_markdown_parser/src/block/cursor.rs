@@ -5,6 +5,7 @@
 //! so consuming a prefix can stop inside a tab;
 //! the leftover columns live in `partial` as virtual spaces in front of `pos`.
 
+use crate::options::Constructs;
 use crate::pos::{Segment, Span};
 
 #[derive(Clone, Copy)]
@@ -120,15 +121,16 @@ impl<'s> Cursor<'s> {
         self.advance_cols(available);
     }
 
-    /// The position where a flow construct could start on this line:
-    /// past up-to-3 columns of indent, with no partial tab straddling the boundary.
-    /// `None` when the line is indented-code-deep.
-    pub fn flow_start(mut self) -> Option<Self> {
-        if self.indent_cols() >= 4 {
+    /// The position where a flow construct could start on this line: past its indent.
+    /// `None` when the line is indented-code-deep (4+ columns);
+    /// without that construct no depth is, so this is the one place that knows the limit.
+    pub fn flow_start(mut self, constructs: &Constructs) -> Option<Self> {
+        let indent = self.indent_cols();
+        if constructs.code_indented && indent >= 4 {
             return None;
         }
-        self.skip_indent_up_to(3);
-        (self.partial == 0).then_some(self)
+        self.advance_cols(indent);
+        Some(self)
     }
 
     /// Consumes all leading whitespace (dropping any partial-tab padding).
@@ -184,11 +186,16 @@ mod tests {
     }
 
     /// Up to 3 columns is a flow position; 4 or more (tabs included) is indented code.
+    /// Without indented code any depth is.
     #[test]
     fn flow_start() {
-        assert_eq!(Cursor::new("   x", 0).flow_start().map(|c| c.pos), Some(3));
-        assert!(Cursor::new("    x", 0).flow_start().is_none());
-        assert!(Cursor::new("\tx", 0).flow_start().is_none());
+        let start = |line, constructs: Constructs| {
+            Cursor::new(line, 0).flow_start(&constructs).map(|c| c.pos)
+        };
+        assert_eq!(start("   x", Constructs::markdown()), Some(3));
+        assert_eq!(start("    x", Constructs::markdown()), None);
+        assert_eq!(start("\tx", Constructs::markdown()), None);
+        assert_eq!(start("  \t  x", Constructs::mdx()), Some(5));
     }
 
     #[test]

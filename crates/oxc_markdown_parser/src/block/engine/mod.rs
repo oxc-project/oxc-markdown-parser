@@ -153,13 +153,11 @@ impl<'s> Engine<'s> {
     fn continue_verbatim_leaf(&mut self, mut cur: Cursor<'s>, content_end: u32) -> bool {
         match &mut self.leaf {
             Some(Leaf::FencedCode { fence, len, indent, lines, end, .. }) => {
-                let save = cur;
-                cur.skip_indent_up_to(3);
-                if cur.partial == 0 && scan::fence_close(cur.tail(), *fence, *len) {
+                let flow = cur.flow_start(&self.constructs);
+                if flow.is_some_and(|c| scan::fence_close(c.tail(), *fence, *len)) {
                     *end = content_end;
                     self.close_leaf();
                 } else {
-                    cur = save;
                     let strip = *indent;
                     cur.skip_indent_up_to(strip);
                     lines.push(cur.segment(content_end));
@@ -239,7 +237,7 @@ impl<'s> Engine<'s> {
     /// so a new block would attach beside it, not interrupt it.
     /// Setext underlines are deliberately absent, a lazy line is never an underline.
     fn lazy_continuation(&mut self, cur: Cursor<'s>, matched: usize, content_end: u32) -> bool {
-        let flow = cur.flow_start();
+        let flow = cur.flow_start(&self.constructs);
         let mut start = flow.and_then(|c| self.probe(c.tail(), false));
         // A liquid opener interrupts only as a complete construct
         if matches!(start, Some(Start::Liquid))
@@ -381,14 +379,13 @@ impl<'s> Engine<'s> {
         for (i, container) in self.stack.iter().enumerate() {
             let ok = match container {
                 OpenContainer::Quote { .. } => {
-                    let save = *cur;
-                    cur.skip_indent_up_to(3);
-                    if cur.partial == 0 && cur.tail().starts_with('>') {
+                    let flow = cur.flow_start(&self.constructs);
+                    if let Some(marker) = flow.filter(|c| c.tail().starts_with('>')) {
+                        *cur = marker;
                         cur.bump(1);
                         cur.eat_one_space();
                         true
                     } else {
-                        *cur = save;
                         false
                     }
                 }
@@ -415,15 +412,13 @@ impl<'s> Engine<'s> {
                     }
                 }
                 OpenContainer::Directive { fence_len, content_indent, .. } => {
-                    // Measure the indent once; probe the close on a copy
-                    let avail = cur.indent_cols();
-                    let mut probe = *cur;
-                    probe.advance_cols(avail.min(3));
-                    if probe.partial == 0 && scan::fence_close(probe.tail(), b':', *fence_len) {
-                        let fence = Span::at(probe.offset(), 0..probe.tail().len());
+                    if let Some(flow) = cur.flow_start(&self.constructs)
+                        && scan::fence_close(flow.tail(), b':', *fence_len)
+                    {
+                        let fence = Span::at(flow.offset(), 0..flow.tail().len());
                         return StackMatch::DirectiveClose { index: i, fence };
                     }
-                    cur.advance_cols(avail.min(*content_indent));
+                    cur.skip_indent_up_to(*content_indent);
                     true
                 }
             };

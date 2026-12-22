@@ -55,7 +55,7 @@ pub(super) enum Leaf {
     /// so no `end` field is carried.
     Paragraph {
         segments: Vec<IrSeg>,
-        /// The last line carried 4+ columns of indent;
+        /// The last line was too deep for a flow construct (4+ columns, with indented code on);
         /// such a line is never stolen as a table header row.
         last_deep: bool,
     },
@@ -67,7 +67,7 @@ pub(super) enum Leaf {
         end: u32,
     },
     /// A fenced verbatim leaf:
-    /// code (`` ` ``/`~`) and math (`$`) share the continuation rule (indent stripping, ≥3-column close, lazy ends it);
+    /// code (`` ` ``/`~`) and math (`$`) share the continuation rule (indent stripping, close at a flow position, lazy ends it);
     /// they diverge only at `close_leaf`.
     /// `info` is the info string for code, the meta text for math.
     FencedCode {
