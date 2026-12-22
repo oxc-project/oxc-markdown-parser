@@ -1,4 +1,4 @@
-//! oxc-markdown-parser is a CommonMark + GFM (and eventually MDX v3) parser
+//! oxc-markdown-parser is a CommonMark + GFM and MDX v3 parser
 //! that produces a span-faithful, style-preserving typed AST, designed for building formatters.
 //!
 //! Parse behavior targets micromark (= CommonMark + GFM as GitHub renders it).

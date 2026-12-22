@@ -18,12 +18,14 @@ import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
 import { mdxExpressionFromMarkdown } from "mdast-util-mdx-expression";
 import { mdxJsxFromMarkdown } from "mdast-util-mdx-jsx";
+import { mdxjsEsmFromMarkdown } from "mdast-util-mdxjs-esm";
 import { gfm } from "micromark-extension-gfm";
 // Deep import (bypassing the exports map): the package index also loads
 // the KaTeX-backed HTML side.
 import { math } from "./node_modules/micromark-extension-math/lib/syntax.js";
 import { mdxExpression } from "micromark-extension-mdx-expression";
 import { mdxJsx } from "micromark-extension-mdx-jsx";
+import { mdxjsEsm } from "micromark-extension-mdxjs-esm";
 import { codes } from "micromark-util-symbol";
 // Deep import (bypassing the package's exports map on purpose): only the
 // container form is a default construct — text (`:name`) collides with
@@ -57,7 +59,6 @@ const MARKDOWN = {
 };
 
 // What MDX v3 changes in CommonMark (`micromark-extension-mdx-md`), and the extensions `Constructs::mdx` keeps.
-// `import` and `export` are text on both sides until the parser has their construct.
 const ACORN = {
   acorn: acorn.Parser.extend(jsx()),
   acornOptions: { ecmaVersion: 2024, sourceType: "module" },
@@ -66,6 +67,7 @@ const MDX = {
   extensions: [
     mdxExpression(ACORN),
     mdxJsx(ACORN),
+    mdxjsEsm(ACORN),
     { disable: { null: ["autolink", "codeIndented", "htmlFlow", "htmlText"] } },
     gfm({ singleTilde: false }),
     math({ singleDollarTextMath: true }),
@@ -77,11 +79,12 @@ const MDX = {
     directiveFromMarkdown(),
     mdxExpressionFromMarkdown(),
     mdxJsxFromMarkdown(),
+    mdxjsEsmFromMarkdown(),
   ],
 };
 
-// What acorn's tree is needed for: syntax errors, and a spread that is none or not alone.
-const ACORN_RULES = new Set(["acorn", "non-spread", "spread-extra"]);
+// What acorn's tree is needed for: syntax errors, a spread that is none or not alone, and a statement ESM cannot have.
+const ACORN_RULES = new Set(["acorn", "non-spread", "spread-extra", "non-esm"]);
 
 /**
  * Signatures of each string's mdast, parsed as `dialect`.
@@ -199,6 +202,10 @@ function signature(src, tree) {
         break;
       case "liquidNode":
         out += `liquid{${q(n.value)}}`;
+        break;
+      case "mdxjsEsm":
+        // Not `value`: an indented directive takes its indent off each line, be it in a template literal
+        out += `esm{${q(src.slice(n.position.start.offset, n.position.end.offset))}}`;
         break;
       case "mdxJsxFlowElement":
         tag(n);

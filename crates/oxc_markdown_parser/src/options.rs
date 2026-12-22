@@ -111,8 +111,6 @@ impl Constructs {
     /// `liquid` and `wiki_link` are off: `{{ x }}` is an expression, and `[[<A />]]` holds a tag.
     /// Single-dollar math is on: read as text, the braces in `$x_{i,j}$` would be expressions.
     ///
-    /// TODO: Not usable yet: `mdx_esm` is unimplemented, `import` / `export` are text.
-    ///
     /// NOTE: Design:
     /// - The grammar follows `@mdx-js/mdx` v3 (micromark-extension-mdx-*), except where `DIVERGENCES.md` says otherwise.
     /// - Where an expression or ESM block ends depends on JavaScript (`{"}"}`, `{/* } */}`, template literals).

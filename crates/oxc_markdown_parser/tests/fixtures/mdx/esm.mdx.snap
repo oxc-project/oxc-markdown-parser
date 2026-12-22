@@ -1,0 +1,69 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..884]
+  MdxEsm [0..56]
+  Heading [58..65] level=1 kind=atx
+    Text [60..65] "Title"
+  MdxEsm [67..107]
+  MdxEsm [109..200]
+  MdxEsm [202..232]
+  MdxEsm [234..272]
+  MdxEsm [274..292]
+  Paragraph [294..302]
+    MdxExpression [294..297]
+      pieces[0] [295..296] "b"
+    Text [297..302] " text"
+  MdxEsm [304..359]
+  Paragraph [361..385]
+    Text [361..365] "para"
+    SoftBreak [366..366]
+    Text [366..385] "import not from 'a'"
+  Paragraph [390..414]
+    Text [390..414] "import indented from 'a'"
+  List [416..440] marker=bullet '-' tight=true
+    ListItem [416..440] marker=[416..417] "-" padding=1 spread=false
+      Paragraph [418..440]
+        Text [418..440] "import inside from 'a'"
+  Paragraph [442..467]
+    Text [442..467] "importing, import, export"
+  Paragraph [469..488]
+    Text [469..488] "import\ttab from 'a'"
+  MdxJsx [490..545] opening=[490..493] "<A>" name=[[491..492] "A"] self_closing=false closing=[541..545] "</A>"
+    MdxEsm [494..520]
+    MdxEsm [522..539]
+  ContainerDirective [547..587] opening=[547..554] ":::note" closing=[584..587] ":::"
+    MdxEsm [555..583]
+  Blockquote [589..624]
+    Paragraph [591..624] lazy=[[597..624] "export const afterQuote = 1"]
+      Text [591..596] "quote"
+      SoftBreak [597..597]
+      Text [597..624] "export const afterQuote = 1"
+  List [626..639] marker=bullet '-' tight=true
+    ListItem [626..632] marker=[626..627] "-" padding=1 spread=false
+      Paragraph [628..632]
+        Text [628..632] "list"
+    ListItem [633..639] marker=[633..634] "-" padding=1 spread=false
+      Paragraph [635..639]
+        Text [635..639] "item"
+  MdxEsm [641..693]
+  Table [695..724] align=[None]
+    TableRow [695..704]
+      TableCell [697..702]
+        Text [697..702] "table"
+    TableRow [715..724]
+      TableCell [717..720]
+        Text [717..720] "row"
+  MdxEsm [725..760]
+  List [762..768] marker=bullet '-' tight=true
+    ListItem [762..768] marker=[762..763] "-" padding=1 spread=false
+      Paragraph [764..768]
+        Text [764..768] "item"
+  Paragraph [770..774]
+    Text [770..774] "para"
+  MdxEsm [775..812]
+  Paragraph [814..818]
+    Text [814..818] "para"
+  MdxEsm [819..835]
+  MdxEsm [837..881]
+blanks: [57..57] [66..66] [108..108] [201..201] [233..233] [273..273] [293..293] [303..303] [360..360] [386..386] [415..415] [441..441] [468..468] [489..489] [521..521] [540..540] [546..546] [588..588] [625..625] [640..640] [694..694] [761..761] [769..769] [813..813] [836..836] [882..882] [883..883]

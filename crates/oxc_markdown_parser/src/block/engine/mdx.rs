@@ -10,7 +10,7 @@ use crate::syntax::js::Lexer;
 use crate::syntax::jsx::{Scanner, Step};
 use crate::syntax::skip_ws;
 
-use super::{Engine, Tag, next_line_start};
+use super::{Engine, Tag};
 
 impl<'s> Engine<'s> {
     /// Reads the tags and expressions starting at `cur`, blank lines and block starts in them included.
@@ -62,9 +62,7 @@ impl<'s> Engine<'s> {
                     if let Some(at) = at {
                         opened = Span::at(seg.span.start, at..at + 1);
                     }
-                    let next = next_line_start(self.source, line_end)
-                        .and_then(|start| self.prefixed_line(start));
-                    if let Some(next) = next {
+                    if let Some(next) = self.next_prefixed_line(line_end) {
                         joined = base + line.len() + 1;
                         (cur, line_end) = next;
                         continue;
@@ -75,6 +73,32 @@ impl<'s> Engine<'s> {
             self.diagnostics.push(error);
             return None;
         }
+    }
+
+    /// Opens the ESM block starting at `cur`:
+    /// up to the first blank line its code can end before, or the end of the container.
+    /// The ceiling of [`Self::mdx_scan`] for regular expressions is this one's too.
+    pub(super) fn open_esm(&mut self, mut cur: Cursor<'s>, mut line_end: u32) {
+        let start = cur.offset();
+        // End of the last line that is not blank: incomplete code can have blank lines after it
+        let mut end = line_end;
+        let mut lexer = Lexer::module();
+        let mut invalid = false;
+        loop {
+            // A `}` that closes nothing: no JavaScript, whatever follows
+            invalid = invalid || lexer.line(cur.tail()).is_some();
+            let Some(next) = self.next_prefixed_line(line_end) else { break };
+            (cur, line_end) = next;
+            if !cur.is_blank() {
+                end = line_end;
+            } else if invalid || lexer.is_complete() {
+                break;
+            }
+        }
+        self.open_tag(Tag {
+            block: Ir::MdxEsm { span: Span::new(start, end) },
+            last_line_end: end,
+        });
     }
 }
 

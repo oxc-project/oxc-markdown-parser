@@ -59,6 +59,8 @@ pub enum Start {
     },
     /// A tag's `<` or an expression's `{` only: like liquid, the open site validates the full construct.
     Mdx,
+    /// MDX's `import` and `export` statements.
+    Esm,
 }
 
 impl Start {
@@ -82,7 +84,13 @@ impl Start {
 /// Priority order is CommonMark's (setext before thematic break before list marker).
 /// `para_open` folds in the constructs that only exist relative to an open paragraph (setext)
 /// or are barred by one (HTML type 7).
-pub fn probe(constructs: &Constructs, tail: &str, para_open: bool) -> Option<Start> {
+/// `can_be_esm`: `tail` is a whole line of the source, and no paragraph is open, not even for a lazy line.
+pub fn probe(
+    constructs: &Constructs,
+    tail: &str,
+    para_open: bool,
+    can_be_esm: bool,
+) -> Option<Start> {
     if tail.starts_with('>') {
         return Some(Start::Quote);
     }
@@ -115,6 +123,12 @@ pub fn probe(constructs: &Constructs, tail: &str, para_open: bool) -> Option<Sta
         || constructs.mdx_jsx_flow && tail.starts_with('<')
     {
         return Some(Start::Mdx);
+    }
+    if constructs.mdx_esm
+        && can_be_esm
+        && (tail.starts_with("import ") || tail.starts_with("export "))
+    {
+        return Some(Start::Esm);
     }
     if constructs.container_directive
         && let Some(len) = scan::directive_fence_open(tail)
@@ -169,15 +183,21 @@ mod tests {
             ("[^1]: n", false),
             ("| - |", true),
         ] {
-            assert!(probe(&on, tail, para_open).is_some(), "{tail}");
-            assert!(probe(&off, tail, para_open).is_none(), "{tail}");
+            assert!(probe(&on, tail, para_open, true).is_some(), "{tail}");
+            assert!(probe(&off, tail, para_open, true).is_none(), "{tail}");
         }
-        assert!(matches!(probe(&off, "> q", false), Some(Start::Quote)), "core stays on");
+        for (constructs, can_be_esm) in
+            [(Constructs::mdx(), true), (Constructs::mdx(), false), (on, true)]
+        {
+            let esm = probe(&constructs, "import a", false, can_be_esm).is_some();
+            assert_eq!(esm, constructs.mdx_esm && can_be_esm);
+        }
+        assert!(matches!(probe(&off, "> q", false, true), Some(Start::Quote)), "core stays on");
     }
 
     /// A delimiter row exists only relative to an open paragraph.
     #[test]
     fn table_delimiter_needs_a_paragraph() {
-        assert!(probe(&Constructs::markdown(), "| - |", false).is_none());
+        assert!(probe(&Constructs::markdown(), "| - |", false, true).is_none());
     }
 }

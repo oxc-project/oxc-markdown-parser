@@ -1,6 +1,6 @@
 # AGENTS.md - AI Assistant Guide for oxc-markdown-parser
 
-A CommonMark + GFM (+ MDX v3 later, via construct toggles) parser producing a span-faithful, style-preserving typed AST.
+A CommonMark + GFM + MDX v3 (via construct toggles) parser producing a span-faithful, style-preserving typed AST.
 It is the parsing layer for a Prettier-compatible markdown formatter.
 
 ## The one rule
@@ -59,7 +59,7 @@ Two phases, three steps:
 
 1. Block phase (`src/block/engine/`): cmark-style container-stack line loop.
    `mod.rs` sequences the per-line steps, `open.rs` / `close.rs` open and close blocks, `state.rs` holds the enums;
-   `table.rs`, `liquid.rs` and `mdx.rs` (tags and expressions) are the extension constructs with their own continuation rules.
+   `table.rs`, `liquid.rs` and `mdx.rs` (tags, expressions and ESM) are the extension constructs with their own continuation rules.
    `src/block/probe.rs` is the single table of block starts (priority-ordered, construct-gated); every "what does this line open" question goes through it,
    `src/block/lexical.rs` included (the public facade for formatters).
    A new block construct is one `Start` variant, one probe row, one opener, one scanner in `src/block/scan/`.
@@ -80,7 +80,7 @@ Shared grammar lives once, in `src/syntax/`:
 - `unicode.rs`: whitespace / punctuation classes (flanking, directive names)
 - `decode.rs` (+ `entities.rs`): escapes + entities, public
 - `label.rs`: label normalization, public
-- `js.rs`: the JavaScript lexer that finds where an MDX expression ends, a line at a time
+- `js.rs`: the JavaScript lexer that finds where an MDX expression or ESM block ends, a line at a time
 - `jsx.rs`: the tag grammar of MDX's JSX, a line at a time
 - `directive.rs`: the `{…}` MDX must not read as an expression, a text or leaf directive's attributes
 

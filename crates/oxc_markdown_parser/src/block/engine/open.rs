@@ -90,6 +90,7 @@ impl<'s> Engine<'s> {
                         self.paragraph_text(if para_open { save } else { cur }, content_end, false);
                     }
                 }
+                Some(Start::Esm) => self.open_esm(cur, content_end),
                 Some(Start::Html { kind }) => self.open_html(save, content_end, kind),
                 Some(Start::TableDelimiter(align)) => {
                     if !self.try_start_table(align, save.segment(content_end)) {

@@ -542,9 +542,10 @@ pub struct Liquid<'a> {
     pub span: Span,
 }
 
-/// An MDX `import`/`export` statement.
-/// The parser only establishes the boundary;
-/// the content stays raw for embedded formatting.
+/// MDX `import` and `export` statements, up to a blank line that a JavaScript lexer finds outside of them.
+///
+/// The code is not validated. A consumer must parse it as a module,
+/// and check that each statement is an `import` or an `export`: any other is an error to MDX.
 #[derive(Clone, Copy, Debug)]
 pub struct MdxEsm {
     pub span: Span,
