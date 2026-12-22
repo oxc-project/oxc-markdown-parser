@@ -1,0 +1,54 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..229]
+  Paragraph [0..70]
+    Text [0..8] "An :icon"
+    DirectiveAttributes [8..24]
+      pieces[0] [8..24] "{name=\"star  x\"}"
+    Text [24..40] " and :badge[New "
+    MdxExpression [40..43]
+      pieces[0] [41..42] "a"
+    Text [43..44] "]"
+    DirectiveAttributes [44..56]
+      pieces[0] [44..56] "{.small #id}"
+    Text [56..66] ", at 12:30"
+    DirectiveAttributes [66..69]
+      pieces[0] [66..69] "{x}"
+    Text [69..70] "."
+  Paragraph [72..99]
+    Text [72..86] "::video[Title]"
+    DirectiveAttributes [86..99]
+      pieces[0] [86..99] "{#id src=\"}\"}"
+  Blockquote [101..118]
+    Paragraph [103..118]
+      Text [103..105] ":a"
+      DirectiveAttributes [105..118]
+        pieces[0] [105..110] "{b=\"1"
+        pieces[1] [113..118] "  2\"}"
+  Paragraph [120..185]
+    Text [120..139] "Expressions: :icon "
+    MdxExpression [139..142]
+      pieces[0] [140..141] "a"
+    Text [142..149] ", :icon"
+    MdxExpression [149..156]
+      pieces[0] [150..155] "a + b"
+    Text [156..165] ", ::video"
+    MdxExpression [165..168]
+      pieces[0] [166..167] "a"
+    Text [168..181] " here, \\:icon"
+    MdxExpression [181..184]
+      pieces[0] [182..183] "a"
+    Text [184..185] "."
+  Paragraph [187..228]
+    Text [187..206] "Not a directive's: "
+    CodeSpan [206..211]
+      pieces[0] [207..210] ":a["
+    Text [211..213] "x]"
+    MdxExpression [213..216]
+      pieces[0] [214..215] "b"
+    Text [216..224] ", :a[]\\]"
+    MdxExpression [224..227]
+      pieces[0] [225..226] "c"
+    Text [227..228] "."
+blanks: [71..71] [100..100] [119..119] [186..186]

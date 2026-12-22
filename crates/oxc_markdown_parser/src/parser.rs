@@ -65,12 +65,11 @@ impl<'a> Parser<'a> {
     /// Front matter is not handled here: callers strip it before parsing
     /// (offsets in the AST are relative to what was passed in).
     pub fn parse(self) -> ParserReturn<'a> {
-        let mut diagnostics = vec![];
         if u32::try_from(self.source.len()).is_err() {
-            diagnostics.push(Diagnostic::new(DiagnosticKind::SourceTooLong, Span::empty(0)));
+            let too_long = Diagnostic::new(DiagnosticKind::SourceTooLong, Span::empty(0));
             return ParserReturn {
                 root: Root { children: ArenaVec::new_in(&self.allocator), span: Span::empty(0) },
-                diagnostics,
+                diagnostics: vec![too_long],
                 blanks: vec![],
             };
         }
@@ -78,8 +77,8 @@ impl<'a> Parser<'a> {
         #[expect(clippy::cast_possible_truncation)]
         let source_len = self.source.len() as u32;
         let engine = crate::block::Engine::new(self.source, self.options.constructs);
-        let (irs, blanks, refs) = engine.run();
-        let root = crate::block::build(
+        let (irs, blanks, refs, diagnostics) = engine.run();
+        let (root, diagnostics) = crate::block::build(
             self.allocator,
             self.source,
             &blanks.loosening,
@@ -87,6 +86,7 @@ impl<'a> Parser<'a> {
             Span::new(0, source_len),
             &self.options.constructs,
             &refs,
+            diagnostics,
         );
         ParserReturn { root, diagnostics, blanks: blanks.all }
     }

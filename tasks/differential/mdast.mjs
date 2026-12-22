@@ -10,14 +10,18 @@
 // Values are cooked the way mdast cooks them.
 import { fromMarkdown as wikiLinkFromMarkdown } from "@braindb/mdast-util-wiki-link";
 import { syntax as wikiLinkSyntax } from "@braindb/micromark-extension-wiki-link";
+import * as acorn from "acorn";
+import jsx from "acorn-jsx";
 import { directiveFromMarkdown } from "mdast-util-directive";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { mathFromMarkdown } from "mdast-util-math";
+import { mdxExpressionFromMarkdown } from "mdast-util-mdx-expression";
 import { gfm } from "micromark-extension-gfm";
 // Deep import (bypassing the exports map): the package index also loads
 // the KaTeX-backed HTML side.
 import { math } from "./node_modules/micromark-extension-math/lib/syntax.js";
+import { mdxExpression } from "micromark-extension-mdx-expression";
 import { codes } from "micromark-util-symbol";
 // Deep import (bypassing the package's exports map on purpose): only the
 // container form is a default construct — text (`:name`) collides with
@@ -51,21 +55,39 @@ const MARKDOWN = {
 };
 
 // What MDX v3 changes in CommonMark (`micromark-extension-mdx-md`), and the extensions `Constructs::mdx` keeps.
-// `{` and `<` are text on both sides until the parser has the `mdx_*` constructs.
+// `<`, `import` and `export` are text on both sides until the parser has their constructs.
+const acornJsx = acorn.Parser.extend(jsx());
 const MDX = {
   extensions: [
+    mdxExpression({ acorn: acornJsx, acornOptions: { ecmaVersion: 2024, sourceType: "module" } }),
     { disable: { null: ["autolink", "codeIndented", "htmlFlow", "htmlText"] } },
     gfm({ singleTilde: false }),
     math({ singleDollarTextMath: true }),
     { flow: { [codes.colon]: directiveContainer } },
   ],
-  mdastExtensions: [gfmMdast, mathFromMarkdown(), directiveFromMarkdown()],
+  mdastExtensions: [
+    gfmMdast,
+    mathFromMarkdown(),
+    directiveFromMarkdown(),
+    mdxExpressionFromMarkdown(),
+  ],
 };
 
-/** Signatures of each string's mdast, parsed as `dialect`. */
+/**
+ * Signatures of each string's mdast, parsed as `dialect`.
+ * An MDX syntax error is `ERROR`, or `null` when it is acorn's:
+ * our parser does not validate JavaScript, so it may do anything with those.
+ */
 export function signatureAll(inputs, dialect) {
   const options = dialect === "mdx" ? MDX : MARKDOWN;
-  return inputs.map((md) => signature(md, fromMarkdown(md, options)));
+  return inputs.map((md) => {
+    try {
+      return signature(md, fromMarkdown(md, options));
+    } catch (error) {
+      if (error?.ruleId === undefined) throw error;
+      return error.ruleId === "acorn" ? null : "ERROR";
+    }
+  });
 }
 
 /**
@@ -156,6 +178,9 @@ function signature(src, tree) {
       case "liquidNode":
         out += `liquid{${q(n.value)}}`;
         break;
+      case "mdxFlowExpression":
+        out += `expr{${q(n.value)}}`;
+        break;
       case "containerDirective":
         // The `[label]` of the fence line is a paragraph child to mdast;
         // our fence line stays verbatim, label included (see AGENTS.md).
@@ -214,6 +239,9 @@ function signature(src, tree) {
         break;
       case "footnoteReference":
         out += `fnref{${q(n.identifier)}}`;
+        break;
+      case "mdxTextExpression":
+        out += `expr{${q(n.value)}}`;
         break;
       case "inlineMath":
         out += "imath";

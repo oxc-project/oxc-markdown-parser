@@ -11,16 +11,19 @@
 //! Each step is one method of [`Engine`]; `line` only sequences them.
 //! Blocks close and attach to their container in `close.rs`.
 //! Extension constructs with their own continuation rules live beside it:
-//! `table.rs` (header stealing, row continuation) and `liquid.rs` (multi-line validation).
+//! `table.rs` (header stealing, row continuation), `liquid.rs` and `expression.rs` (multi-line validation).
 
 mod close;
+mod expression;
 mod liquid;
 mod open;
 mod state;
 mod table;
 
+pub use expression::EXPRESSION_INDENT;
 pub use state::BlankLines;
 
+use crate::diagnostic::Diagnostic;
 use crate::inline::RefMap;
 use crate::options::Constructs;
 use crate::pos::Span;
@@ -42,7 +45,7 @@ pub struct Engine<'s> {
     /// filled as paragraphs close (no separate collection pass).
     refs: RefMap,
     /// Lines ending at or before this offset were already consumed
-    /// by a validated multi-line liquid tag (attached at its open site).
+    /// by a validated multi-line liquid tag or MDX expression (attached at its open site).
     skip_to: u32,
     /// Per closer kind (`%}` / `}}`):
     /// no flow liquid attempt whose search starts at or before this offset can succeed.
@@ -54,6 +57,10 @@ pub struct Engine<'s> {
     /// Stack-dependent rejections (container mismatch, interrupt) are not cacheable
     /// by position and stay unrecorded.
     liquid_dead: [u32; 2],
+    /// Up to this offset no container starts: lines a failed attempt at an MDX expression has read
+    /// (see `Engine::expression_scan`).
+    no_container_to: u32,
+    diagnostics: Vec<Diagnostic>,
 }
 
 impl<'s> Engine<'s> {
@@ -68,10 +75,12 @@ impl<'s> Engine<'s> {
             refs: RefMap::default(),
             skip_to: 0,
             liquid_dead: [0; 2],
+            no_container_to: 0,
+            diagnostics: Vec::new(),
         }
     }
 
-    pub fn run(mut self) -> (Vec<Ir>, BlankLines, RefMap) {
+    pub fn run(mut self) -> (Vec<Ir>, BlankLines, RefMap, Vec<Diagnostic>) {
         let mut start = 0u32;
         while (start as usize) < self.source.len() {
             let content_end = line_content_end(self.source, start);
@@ -84,11 +93,11 @@ impl<'s> Engine<'s> {
         self.mark_html_eof(self.source.ends_with(['\n', '\r']));
         self.close_from(0);
         self.refs.finish();
-        (self.root, self.blanks, self.refs)
+        (self.root, self.blanks, self.refs, self.diagnostics)
     }
 
     fn line(&mut self, line_start: u32, content_end: u32) {
-        // Lines already consumed by a validated multi-line liquid tag
+        // Lines already consumed by a validated multi-line construct
         // (attached at its open site) are pure replay.
         if line_start < self.skip_to {
             return;
@@ -238,7 +247,7 @@ impl<'s> Engine<'s> {
     /// Setext underlines are deliberately absent, a lazy line is never an underline.
     fn lazy_continuation(&mut self, cur: Cursor<'s>, matched: usize, content_end: u32) -> bool {
         let flow = cur.flow_start(&self.constructs);
-        let mut start = flow.and_then(|c| self.probe(c.tail(), false));
+        let mut start = flow.and_then(|c| self.probe(c, false));
         // A liquid opener interrupts only as a complete construct
         if matches!(start, Some(Start::Liquid))
             && let Some(c) = flow
@@ -248,6 +257,23 @@ impl<'s> Engine<'s> {
         }
         let directive_between =
             self.stack[matched..].iter().any(|c| matches!(c, OpenContainer::Directive { .. }));
+        // So does an MDX expression, where a paragraph keeps the unmatched containers open.
+        // One over several lines needs their prefixes on the others, and then opens inside them:
+        // nothing closed them while it was read, as with a type 7 tag below.
+        if matches!(start, Some(Start::Expression))
+            && let Some(c) = flow
+            && !directive_between
+            && matches!(self.leaf, Some(Leaf::Paragraph { .. }))
+        {
+            match self.expression_scan(c, content_end) {
+                Some(tag) if tag.last_line_end != content_end => {
+                    self.open_tag(tag);
+                    return true;
+                }
+                Some(_) => {}
+                None => start = None,
+            }
+        }
         if !directive_between && let Some(Leaf::Paragraph { segments, last_deep }) = &mut self.leaf
         {
             if start.is_none() {
@@ -272,10 +298,7 @@ impl<'s> Engine<'s> {
         // micromark's document tokenizer feeds the line ending before a new container
         // (list item, blockquote, footnote definition) to the still-open flow,
         // and cuts before it for a flow start (heading, fence, paragraph, …).
-        let opens_container = matches!(
-            start,
-            Some(Start::Quote | Start::ListItem { .. } | Start::FootnoteDef { .. })
-        );
+        let opens_container = start.is_some_and(|start| start.is_container());
         self.hand_back_line_ending(opens_container);
         self.close_from(matched);
         false
@@ -430,10 +453,45 @@ impl<'s> Engine<'s> {
         StackMatch::Prefixes(matched)
     }
 
-    /// See [`probe`]; forwards the engine's constructs.
-    fn probe(&self, tail: &str, para_open: bool) -> Option<Start> {
-        probe(&self.constructs, tail, para_open)
+    /// See [`probe`]; with the engine's constructs, and no container where one is barred.
+    fn probe(&self, cur: Cursor<'s>, para_open: bool) -> Option<Start> {
+        probe(&self.constructs, cur.tail(), para_open)
+            .filter(|start| cur.offset() >= self.no_container_to || !start.is_container())
     }
+
+    /// The line at `start` past the prefixes of every open container, and its content end;
+    /// `None` when one is missing, or the line closes a directive.
+    /// A flow construct over several lines needs this of each.
+    fn prefixed_line(&self, start: u32) -> Option<(Cursor<'s>, u32)> {
+        let end = line_content_end(self.source, start);
+        let mut cur = self.line_cursor(start, end);
+        let matched = self.match_stack(&mut cur);
+        matches!(matched, StackMatch::Prefixes(m) if m == self.stack.len()).then_some((cur, end))
+    }
+
+    /// The complete liquid tag or MDX expression at `cur`, by what was probed there.
+    /// `None` leaves the line to the paragraph or the table, whose text may still hold one.
+    fn tag_scan(&mut self, start: &Start, cur: Cursor<'s>, content_end: u32) -> Option<Tag> {
+        match start {
+            Start::Liquid => self.liquid_scan(cur, content_end),
+            Start::Expression => self.expression_scan(cur, content_end),
+            _ => None,
+        }
+    }
+
+    /// Attaches a scanned block in place of the open leaf, and skips its lines.
+    fn open_tag(&mut self, tag: Tag) {
+        self.close_leaf_and_list();
+        self.attach(tag.block);
+        self.skip_to = tag.last_line_end;
+    }
+}
+
+/// A block scanned whole at its first line, ready to attach.
+struct Tag {
+    block: Ir,
+    /// Content end of its last line; lines up to it are consumed.
+    last_line_end: u32,
 }
 
 /// Content end (before the line terminator) of the line starting at `start`.

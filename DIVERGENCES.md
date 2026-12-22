@@ -416,6 +416,28 @@ GitHub keeps both lists tight, as we do.
 <x-fn>d <ul><li>e</li></ul> <ol><li>f</li></ol></x-fn>
 ```
 
+## Where a JavaScript expression ends
+
+MDX asks acorn at each `}` whether the text so far is an expression; a lexer (`src/syntax/js.rs`) finds the `}` here.
+So JavaScript that acorn rejects still gives a tree: MDX reports an error, and here the consumer that parses the code does.
+A `/` or a `<` is an operand or an operator by what came before it, a `}` included, which the lexer works out without a grammar.
+One valid shape is known to end elsewhere, in code JavaScript rejects: a ternary in a `case`, whose `:` it takes for the `case`'s
+(`case a ? b : {} / /}/:`). There is none in 67,241 local `.js` / `.jsx` / `.mjs` files, each wrapped as one,
+and in 20 million generated expressions no early end left code that JavaScript accepts.
+The other exception is acorn's: it takes a class or a function after a ternary's `:` for a declaration, and the regular expression below for one, where JavaScript has a division.
+`decided by: cost; acorn's reading is an accident of its tokenizer`
+`runner: none, the runner skips what acorn rejects, and no token has the other shape`
+
+~~~~mdx
+{() => { a ? b : class {}
+/}/.test(c) }}
+~~~~
+
+```text
+MDX:  one expression
+ours: the expression ends at the `}` between the slashes, which JavaScript rejects as well
+```
+
 ## Kept: quirks weighed and reproduced
 
 Spec deviations we reproduce on purpose. Each was put through the same questions; none is an accident.
@@ -432,6 +454,9 @@ Spec deviations we reproduce on purpose. Each was put through the same questions
   The GFM spec does not cover it, and Prettier prints the row; as a header it is no table for either.
 - **Whitespace-only text after a task-list checkbox** (`- [x]   \n  :-:` is a table, not a task item).
   No deviation: the table construct runs before the task-list check, in cmark-gfm as well.
+
+- **A multi-line expression that starts on a lazy line opens inside the container** (`- a\n{b\n  + c}`: in the item, while `- a\n{b}` is after the list).
+  An accident like the type 7 tag's, but the MDX compilers build this tree; the other choice is an error.
 
 ## GFM spec suite: pinned cmark-gfm difference
 

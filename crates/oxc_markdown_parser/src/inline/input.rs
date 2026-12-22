@@ -9,10 +9,11 @@ use std::ops::Range;
 
 use oxc_allocator::{Allocator, ArenaVec};
 
-use crate::block::IrSeg;
+use crate::block::{Cursor, EXPRESSION_INDENT, IrSeg};
 use crate::pos::{Segment, Span};
 
 pub struct Input<'t> {
+    source: &'t str,
     pub text: &'t str,
     /// `text` is ASCII: no piece of it needs a CJK scan.
     pub ascii: bool,
@@ -47,7 +48,7 @@ impl<'t> Input<'t> {
         {
             lines.push(Line { joined: 0, padding: 0, source: s.seg.span.start });
             let text = s.seg.span.slice(source);
-            return Self { text, ascii: text.is_ascii(), lines };
+            return Self { source, text, ascii: text.is_ascii(), lines };
         }
         let len = segments
             .iter()
@@ -69,7 +70,7 @@ impl<'t> Input<'t> {
             }
             text.push_str(s.seg.span.slice(source));
         }
-        Self { ascii: text.is_ascii(), text, lines }
+        Self { source, ascii: text.is_ascii(), text, lines }
     }
 
     fn line_of(&self, joined: usize) -> usize {
@@ -119,6 +120,20 @@ impl<'t> Input<'t> {
     /// Std-vector form of [`pieces_in`](Self::pieces_in), for the block-phase IR (definitions).
     pub fn pieces(&self, r: Range<usize>) -> Vec<Segment> {
         self.pieces_iter(r).collect()
+    }
+
+    /// The pieces of an MDX expression's code (see [`crate::ast::MdxExpression::pieces`]).
+    pub fn expression_pieces(&self, r: Range<usize>) -> impl Iterator<Item = Segment> {
+        self.pieces_iter(r.clone()).enumerate().map(move |(i, piece)| {
+            if i == 0 {
+                // An empty one is right after the `{`, not where the line ending there leads
+                let empty = Segment::new(Span::empty(self.offset(r.start - 1) + 1), 0);
+                return if piece.span.is_empty() { empty } else { piece };
+            }
+            let mut cur = Cursor::resume(self.source, piece);
+            cur.skip_indent_up_to(EXPRESSION_INDENT);
+            cur.segment(piece.span.end)
+        })
     }
 
     /// One piece per line the range touches

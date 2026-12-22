@@ -20,19 +20,24 @@ impl Diagnostic {
     }
 }
 
-// MDX mode will add variants (unclosed JSX, malformed expressions, …);
+// MDX mode will add variants (unclosed JSX, …);
 // non_exhaustive keeps those additions from being breaking changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DiagnosticKind {
     /// The source exceeds the maximum supported size (4 GiB).
     SourceTooLong,
+    /// An MDX `{` without its `}` in the same container or, in text, the same paragraph.
+    UnclosedExpression,
 }
 
 impl Display for Diagnostic {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let message = match &self.kind {
             DiagnosticKind::SourceTooLong => "source exceeds the maximum supported size (4 GiB)",
+            DiagnosticKind::UnclosedExpression => {
+                "expected a `}` that closes this expression (in a container, each of its lines needs the prefix)"
+            }
         };
         write!(f, "{message} at {}..{}", self.span.start, self.span.end)
     }

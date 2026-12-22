@@ -1,0 +1,572 @@
+//! The JavaScript lexer that finds where an MDX expression ends, without parsing it.
+//!
+//! It reads a line at a time and carries its state over:
+//! the logical lines of a construct are not contiguous in the source (container prefixes),
+//! and only a template literal, a block comment, a continued string and JSX cross a line ending.
+//!
+//! What it tells apart: strings, template literals, comments, regular expressions, brackets and JSX,
+//! and for that whether an operand comes next (a `/` is then a regular expression, a `<` JSX),
+//! which after a `}` depends on what the braces were: a statement's block, a function's body, an object.
+//! It accepts code that is not JavaScript; the consumer's parser rejects that.
+//!
+//! What it cannot tell without the grammar is in `DIVERGENCES.md`, "Where a JavaScript expression ends".
+
+use memchr::{memchr2, memmem};
+
+use super::unicode::is_whitespace;
+
+/// See the module docs.
+#[derive(Debug)]
+pub struct Lexer {
+    stack: Vec<Open>,
+    next: Next,
+    last: Last,
+    /// What a word announced, and how deep the stack was there.
+    pending: Option<(Pending, usize)>,
+}
+
+/// What comes next, by what came before.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Next {
+    /// A `/` is a division, a `<` a comparison.
+    Operator,
+    /// A `/` starts a regular expression, a `<` JSX.
+    Operand,
+    /// An operand's place too, but a `{` is a block, a `function` or `class` a declaration.
+    Statement,
+}
+
+/// What is open around the current position.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Open {
+    /// The `(` of a statement's head: a statement follows its `)`.
+    Head,
+    /// Any other `(`, or a `[`.
+    Group,
+    Brace(Brace),
+    Template,
+    /// A template literal's `${`.
+    Substitution,
+    Comment,
+    /// A string, with its quote.
+    Quote(u8),
+    /// A JSX attribute's string: no escapes, and it may cross lines.
+    JsxQuote(u8),
+    JsxTag(Tag),
+    /// Between an element's tags.
+    JsxText,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Brace {
+    /// Statements, and no operator after the `}`: a block, the body of a declaration, a method or an arrow function.
+    Block,
+    /// A function expression's body: statements, and an operator after the `}`.
+    Function,
+    /// An object, a pattern, a class's members or JSX's braces: no statements, and an operator after the `}`.
+    Object,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pending {
+    /// `function` or `class`: the braces that will be its body.
+    Body(Brace),
+    /// `case` or `default`: a statement follows its `:`.
+    Case,
+}
+
+/// How far a JSX tag is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Tag {
+    /// Only its `<`.
+    Start,
+    Opening,
+    /// An opening tag's `/`, before its `>`.
+    SelfClosing,
+    Closing,
+}
+
+/// What the last token means for the next one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Last {
+    /// `.` or `#`: a word is a name, whatever it spells.
+    Dot,
+    /// `if`, `for`, …: a `(` opens a statement's head.
+    HeadKeyword,
+    /// `=>`: a `{` opens a function's body.
+    Arrow,
+    /// `class`: a `(` makes it a method's name.
+    Class,
+    /// A word at a statement's start: a `:` makes it a label.
+    Label,
+    /// `async`: a `function` after it starts where it does.
+    Async {
+        statement: bool,
+    },
+    Other,
+}
+
+impl Lexer {
+    /// At the start of an expression, past its `{`.
+    pub fn new() -> Self {
+        Self { stack: Vec::new(), next: Next::Operand, last: Last::Other, pending: None }
+    }
+
+    /// Reads one line (without its line ending),
+    /// up to the `}` that ends the expression if it is there: its position.
+    pub fn line(&mut self, line: &str) -> Option<usize> {
+        let bytes = line.as_bytes();
+        let mut i = 0;
+        while i < bytes.len() {
+            i = match self.stack.last() {
+                Some(Open::Comment) => self.comment(bytes, i),
+                Some(Open::Template) => self.template(bytes, i),
+                Some(&Open::Quote(quote)) => {
+                    let (end, continued) = string_end(bytes, i, quote);
+                    if continued {
+                        return None;
+                    }
+                    self.stack.pop();
+                    end
+                }
+                Some(&Open::JsxQuote(quote)) => match memchr::memchr(quote, &bytes[i..]) {
+                    Some(at) => {
+                        self.stack.pop();
+                        i + at + 1
+                    }
+                    None => bytes.len(),
+                },
+                Some(&Open::JsxTag(tag)) => self.jsx_tag(bytes, i, tag),
+                Some(Open::JsxText) => self.jsx_text(bytes, i),
+                _ if bytes[i] == b'}' => {
+                    let brace = |it: &Open| matches!(it, Open::Brace(_) | Open::Substitution);
+                    let Some(at) = self.stack.iter().rposition(brace) else { return Some(i) };
+                    let kind = self.stack[at];
+                    let block = kind == Open::Brace(Brace::Block);
+                    self.next = if block { Next::Statement } else { Next::Operator };
+                    self.last = Last::Other;
+                    // An unclosed bracket in the braces goes with them
+                    self.stack.truncate(at);
+                    i + 1
+                }
+                _ => self.token(line, i),
+            };
+        }
+        // A string continues only past a `\`, which returned above
+        if matches!(self.stack.last(), Some(Open::Quote(_))) {
+            self.stack.pop();
+        }
+        None
+    }
+
+    fn comment(&mut self, bytes: &[u8], i: usize) -> usize {
+        match memmem::find(&bytes[i..], b"*/") {
+            Some(at) => {
+                self.stack.pop();
+                i + at + 2
+            }
+            None => bytes.len(),
+        }
+    }
+
+    fn template(&mut self, bytes: &[u8], mut i: usize) -> usize {
+        while let Some(&b) = bytes.get(i) {
+            match b {
+                b'\\' => i += 2,
+                b'`' => {
+                    self.stack.pop();
+                    return i + 1;
+                }
+                b'$' if bytes.get(i + 1) == Some(&b'{') => {
+                    self.stack.push(Open::Substitution);
+                    self.next = Next::Operand;
+                    self.last = Last::Other;
+                    return i + 2;
+                }
+                _ => i += 1,
+            }
+        }
+        i
+    }
+
+    /// One token of JavaScript proper (`}` aside), or a run of whitespace.
+    fn token(&mut self, line: &str, i: usize) -> usize {
+        let bytes = line.as_bytes();
+        let b = bytes[i];
+        let next = bytes.get(i + 1).copied();
+        // Comments and whitespace leave `last` alone
+        match (b, next) {
+            (b'/', Some(b'/')) => return line_comment_end(line, i),
+            (b'/', Some(b'*')) => {
+                self.stack.push(Open::Comment);
+                return i + 2;
+            }
+            _ => {}
+        }
+        let (len, word) = word_or_space(&line[i..]);
+        if len > 0 && !word {
+            return i + len;
+        }
+        let last = std::mem::replace(&mut self.last, Last::Other);
+        let after = if word { Next::Operator } else { Next::Operand };
+        let next_was = std::mem::replace(&mut self.next, after);
+        let operand = next_was != Next::Operator;
+        // An operand right after another: a line break ended the statement before it
+        let statement = next_was == Next::Statement || !operand && self.in_statements();
+        if word {
+            return self.word(line, i, i + len, last, operand, statement);
+        }
+        match b {
+            b'{' => {
+                let announced = match self.pending {
+                    // A `case` announced none
+                    Some((Pending::Case, _)) => None,
+                    _ => self.take_pending(),
+                };
+                let brace = match announced {
+                    Some(Pending::Body(brace)) => brace,
+                    // Right after an operand, a method's body
+                    _ if statement || !operand || last == Last::Arrow => Brace::Block,
+                    _ => Brace::Object,
+                };
+                self.stack.push(Open::Brace(brace));
+                if brace != Brace::Object {
+                    self.next = Next::Statement;
+                }
+            }
+            b';' if self.in_statements() => self.next = Next::Statement,
+            b':' => {
+                if last == Last::Label || self.take_pending() == Some(Pending::Case) {
+                    self.next = Next::Statement;
+                }
+            }
+            b'=' if next == Some(b'>') => {
+                self.last = Last::Arrow;
+                return i + 2;
+            }
+            b'(' | b'[' => {
+                let head = b == b'(' && last == Last::HeadKeyword;
+                if last == Last::Class {
+                    self.pending = None;
+                }
+                self.stack.push(if head { Open::Head } else { Open::Group });
+            }
+            b')' | b']' => {
+                self.next = Next::Operator;
+                if matches!(self.stack.last(), Some(Open::Head | Open::Group))
+                    && self.stack.pop() == Some(Open::Head)
+                {
+                    self.next = Next::Statement;
+                }
+            }
+            b'\'' | b'"' => {
+                self.next = Next::Operator;
+                self.stack.push(Open::Quote(b));
+            }
+            b'`' => {
+                self.next = Next::Operator;
+                self.stack.push(Open::Template);
+            }
+            // One that does not close on its line is no regular expression
+            b'/' if operand && let Some(end) = regex_end(bytes, i) => {
+                self.next = Next::Operator;
+                return end;
+            }
+            // A shift: no JSX starts at its second `<`
+            b'<' if next == Some(b'<') => return i + 2,
+            b'<' if operand => {
+                self.next = Next::Operator;
+                self.stack.push(Open::JsxTag(Tag::Start));
+            }
+            // Postfix, or before an operand that no `/` or `<` starts
+            b'+' | b'-' if next == Some(b) => {
+                self.next = Next::Operator;
+                return i + 2;
+            }
+            // A spread's dots name nothing
+            b'.' if bytes[i..].starts_with(b"...") => return i + 3,
+            b'.' | b'#' => self.last = Last::Dot,
+            _ => {}
+        }
+        i + 1
+    }
+
+    /// Whether the innermost bracket holds statements.
+    fn in_statements(&self) -> bool {
+        matches!(self.stack.last(), Some(Open::Brace(brace)) if *brace != Brace::Object)
+    }
+
+    /// What a word announced at this depth.
+    fn take_pending(&mut self) -> Option<Pending> {
+        let depth = self.stack.len();
+        let (pending, at) = self.pending.take_if(|(_, at)| *at >= depth)?;
+        (at == depth).then_some(pending)
+    }
+
+    /// An identifier, a keyword or a number, at `start..end`.
+    /// `operand`, `statement`: whether one starts here.
+    fn word(
+        &mut self,
+        line: &str,
+        start: usize,
+        mut end: usize,
+        last: Last,
+        operand: bool,
+        statement: bool,
+    ) -> usize {
+        let bytes = line.as_bytes();
+        if last == Last::Dot {
+            return end;
+        }
+        // A number's `.` and fraction (`1.`, `1.5`)
+        if bytes[start].is_ascii_digit() && bytes.get(end) == Some(&b'.') {
+            let (len, word) = word_or_space(&line[end + 1..]);
+            end += 1 + if word { len } else { 0 };
+            return end;
+        }
+        match &bytes[start..end] {
+            b"if" | b"while" | b"for" | b"with" | b"switch" | b"catch" => {
+                self.last = Last::HeadKeyword;
+            }
+            // `for await (`
+            b"await" if last == Last::HeadKeyword => self.last = Last::HeadKeyword,
+            b"else" | b"do" | b"try" | b"finally" => {
+                self.next = Next::Statement;
+            }
+            b"case" | b"default" => {
+                self.next = Next::Operand;
+                self.pending = Some((Pending::Case, self.stack.len()));
+            }
+            b"function" => {
+                let statement =
+                    if let Last::Async { statement } = last { statement } else { statement };
+                let body = if statement { Brace::Block } else { Brace::Function };
+                self.pending = Some((Pending::Body(body), self.stack.len()));
+            }
+            b"class" => {
+                let body = if statement { Brace::Block } else { Brace::Object };
+                self.pending = Some((Pending::Body(body), self.stack.len()));
+                self.last = Last::Class;
+            }
+            b"async" => self.last = Last::Async { statement },
+            b"in" | b"instanceof" | b"typeof" | b"void" | b"delete" | b"new" | b"return"
+            | b"throw" | b"extends" | b"await" | b"yield" => {
+                self.next = Next::Operand;
+            }
+            // Only between a `for`'s binding and its iterable; elsewhere it names a variable
+            b"of" if !operand && self.stack.last() == Some(&Open::Head) => {
+                self.next = Next::Operand;
+            }
+            _ if statement => self.last = Last::Label,
+            _ => {}
+        }
+        end
+    }
+
+    fn jsx_text(&mut self, bytes: &[u8], i: usize) -> usize {
+        let Some(at) = memchr2(b'<', b'{', &bytes[i..]) else { return bytes.len() };
+        if bytes[i + at] == b'<' {
+            self.stack.push(Open::JsxTag(Tag::Start));
+        } else {
+            self.jsx_expression();
+        }
+        i + at + 1
+    }
+
+    fn jsx_expression(&mut self) {
+        self.stack.push(Open::Brace(Brace::Object));
+        self.next = Next::Operand;
+        self.last = Last::Other;
+    }
+
+    /// One byte of a tag, or a comment in it.
+    fn jsx_tag(&mut self, bytes: &[u8], i: usize, tag: Tag) -> usize {
+        let b = bytes[i];
+        let mut now = if tag == Tag::Start && b != b' ' && b != b'\t' { Tag::Opening } else { tag };
+        match (b, bytes.get(i + 1)) {
+            (b'/', Some(b'/')) => return bytes.len(),
+            (b'/', Some(b'*')) => {
+                self.stack.push(Open::Comment);
+                return i + 2;
+            }
+            (b'/', _) => now = if tag == Tag::Start { Tag::Closing } else { Tag::SelfClosing },
+            (b'>', _) => {
+                self.stack.pop();
+                match now {
+                    Tag::Start | Tag::Opening => self.stack.push(Open::JsxText),
+                    Tag::SelfClosing => {}
+                    // The element's text ends with it
+                    Tag::Closing => {
+                        self.stack.pop();
+                    }
+                }
+                // For the JavaScript around the whole element
+                self.next = Next::Operator;
+                self.last = Last::Other;
+                return i + 1;
+            }
+            _ => {}
+        }
+        if let Some(top) = self.stack.last_mut() {
+            *top = Open::JsxTag(now);
+        }
+        match b {
+            b'\'' | b'"' => self.stack.push(Open::JsxQuote(b)),
+            b'{' => self.jsx_expression(),
+            b'<' => self.stack.push(Open::JsxTag(Tag::Start)),
+            _ => {}
+        }
+        i + 1
+    }
+}
+
+/// Where the expression whose code starts at `at` in `text` ends: its `}`.
+/// For text whose lines are contiguous, joined with `\n`.
+pub fn expression_end(text: &str, at: usize) -> Option<usize> {
+    let mut lexer = Lexer::new();
+    let mut start = at;
+    text[at..].split('\n').find_map(|line| {
+        let end = lexer.line(line).map(|end| start + end);
+        start += line.len() + 1;
+        end
+    })
+}
+
+/// Where a string's content from `i` ends: past its `quote`, or the end of the line;
+/// `true` when a `\` before the line ending continues it.
+fn string_end(bytes: &[u8], mut i: usize, quote: u8) -> (usize, bool) {
+    while let Some(&b) = bytes.get(i) {
+        match b {
+            b'\\' if i + 1 == bytes.len() => return (i + 1, true),
+            b'\\' => i += 2,
+            _ if b == quote => return (i + 1, false),
+            _ => i += 1,
+        }
+    }
+    (bytes.len(), false)
+}
+
+/// Where the `//` comment at `i` ends: U+2028 and U+2029 end a line for JavaScript, not for markdown.
+fn line_comment_end(line: &str, i: usize) -> usize {
+    line[i..].find(['\u{2028}', '\u{2029}']).map_or(line.len(), |at| i + at)
+}
+
+/// Where the regular expression at `i` ends, flags aside (they read as a word);
+/// `None` when nothing closes it on the line.
+fn regex_end(bytes: &[u8], i: usize) -> Option<usize> {
+    let mut class = false;
+    let mut p = i + 1;
+    loop {
+        match bytes.get(p)? {
+            b'\\' => p += 1,
+            b'[' => class = true,
+            b']' => class = false,
+            b'/' if !class => return Some(p + 1),
+            _ => {}
+        }
+        p += 1;
+    }
+}
+
+/// The byte length of the word (`true`) or the whitespace (`false`) at the start of `s`, 0 for neither.
+fn word_or_space(s: &str) -> (usize, bool) {
+    if s.starts_with(|c: char| c.is_ascii_punctuation() && !matches!(c, '_' | '$')) {
+        return (0, false);
+    }
+    let rest = s.trim_start_matches(is_whitespace);
+    if rest.len() < s.len() {
+        return (s.len() - rest.len(), false);
+    }
+    // Any other non-ASCII character is an identifier's
+    let ends = |c: char| {
+        is_whitespace(c) || c.is_ascii() && !(c.is_ascii_alphanumeric() || matches!(c, '_' | '$'))
+    };
+    let end = s.find(ends).unwrap_or(s.len());
+    (end, end > 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `¦` marks the end each expression should have.
+    #[test]
+    fn ends_at_the_closing_brace() {
+        for marked in [
+            "a¦}",
+            "¦}",
+            "{a: {b: 1}}¦} }",
+            "'}' + \"}\" + '\\'}'¦}",
+            "'a\\\n}'¦}",
+            "`}${{a: `}`}}}\n}`¦}",
+            "`\\`}`¦}",
+            "/* } */¦}",
+            "a // }\n¦}",
+            "/* '\n } */ b¦}",
+            "/}/.test(a)¦}",
+            "/[/}]/.test(a)¦}",
+            "/\\/}/g¦}",
+            "a / b¦} / c}",
+            "a++ / b¦}/.test(a)}",
+            "(a) / b¦}/.test(a)}",
+            "1. / b¦}/.test(a)}",
+            "a.if / b¦}/.test(a)}",
+            "[a] / b¦}/}",
+            "typeof /}/¦}",
+            "() => { if (a) {} /}/.test(b) }¦}",
+            "() => { if (a) /}/.test(b) }¦}",
+            "() => { if (a) {} else {} /`/.test(b) }¦} `",
+            "() => { for (const a of /}/.exec(b)) {} }¦}",
+            "(function() { {} /[}'\"]/.test(a) }) // \" }\n()¦}",
+            "() => { a\n{} /}/.test(b) }¦}",
+            "() => { a: {} /}/.test(b) }¦}",
+            "() => { switch (a) { case b: {} /}/.test(b) } }¦}",
+            "() => { switch (a) { case {} / b: {} /}/.test(c) } }¦}",
+            "() => { function f(a = {}) {} /}/.test(b) }¦}",
+            "() => { async function f() {} /}/.test(b) }¦}",
+            "() => { class A extends B { c() {} } /}/.test(b) }¦}",
+            "() => { const f = () => {}\n/}/.test(b) }¦}",
+            "() => { const f = () => {}\n{} /}/.test(b) }¦}",
+            "() => { try {} catch {} /}/.test(b) }¦}",
+            "() => { for (;;) {} /}/.test(b) }¦}",
+            "() => { return {} / b }¦}/ }",
+            "() => { a = {} / b }¦}/ }",
+            "() => { a ? b : {} / c }¦}/ }",
+            "() => { a = async function() {} / b }¦}/ }",
+            "() => { a = class { b() {} } / c }¦}/ }",
+            "{} / a¦}/ }",
+            "{ a() {} } / b¦}/ }",
+            "{ a() { b; {} /}/.test(c) } }¦}",
+            "{ class() { {} /}/.test(a) } }¦}",
+            "class { a() { b; {} /}/.test(c) } }¦}",
+            "< a>'</ a > // '\n¦}",
+            "a < b¦}</b>}",
+            "1<<n¦}",
+            "a< <b>'</b>¦}",
+            "<a>it's } ` // /* {b}</a>¦}",
+            "<a b='}\n' c={'}'} d=\"\\\" />¦}",
+            "<><a /><b.c>'</b.c></>¦}",
+            "<a b=<c>'</c>>'</a>¦}",
+            "a ? <b>'</b> : <c />¦}",
+            "() => { return <a>'</a> }¦}",
+            "<a /* > ' */ b>'</a\n>¦}",
+            "<a>{/* } */}'</a>¦}",
+            "a\u{a0}/ b¦}/.c}",
+            "a // \u{2028} ¦}",
+        ] {
+            assert_eq!(
+                expression_end(&marked.split('¦').collect::<String>(), 0),
+                marked.find('¦'),
+                "{marked:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn unclosed() {
+        for code in ["", "a", "{}", "`}", "'}", "/* }", "<a>}", "<a b='}", "(a", "// }"] {
+            // A string ends with its line, so its `}` is not seen again
+            assert_eq!(expression_end(code, 0), None, "{code:?}");
+        }
+    }
+}

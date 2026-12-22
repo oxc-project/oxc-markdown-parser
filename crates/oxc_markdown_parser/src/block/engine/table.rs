@@ -4,7 +4,7 @@
 use crate::ast::TableAlign;
 use crate::block::cursor::Cursor;
 use crate::block::ir::IrRow;
-use crate::block::probe::Start;
+use crate::block::probe::{Start, probe};
 use crate::block::scan;
 use crate::pos::{Segment, Span};
 
@@ -14,17 +14,16 @@ use super::state::Leaf;
 impl<'s> Engine<'s> {
     /// Any non-blank line continues the open table as a data row unless another block construct starts there.
     /// micromark disables the cheap interrupt shortcut during table continuation (`_gfmTableDynamicInterruptHack`),
-    /// so a liquid opener is only a maybe-start:
+    /// so a liquid opener (or an MDX expression's) is only a maybe-start:
     /// it ends the table when the full construct validates, and stays a row otherwise.
     /// Returns whether the line was consumed.
     pub(super) fn continue_table(&mut self, cur: Cursor<'s>, content_end: u32) -> bool {
         let start = cur.flow_start(&self.constructs);
-        let row_at = match start.map(|c| (c, self.probe(c.tail(), false))) {
+        let row_at = match start.map(|c| (c, self.probe(c, false))) {
             Some((c, None)) => Some(c),
-            Some((c, Some(Start::Liquid))) => {
-                if let Some(liquid) = self.liquid_scan(c, content_end) {
-                    self.close_leaf();
-                    self.open_liquid(liquid);
+            Some((c, Some(start @ (Start::Liquid | Start::Expression)))) => {
+                if let Some(tag) = self.tag_scan(&start, c, content_end) {
+                    self.open_tag(tag);
                     return true;
                 }
                 Some(c)
@@ -68,7 +67,7 @@ impl<'s> Engine<'s> {
         }
         // Not deep, so the indent is exactly the leading spaces/tabs
         let tail = header.span.slice(self.source).trim_start_matches([' ', '\t']);
-        let html7 = matches!(self.probe(tail, false), Some(Start::Html { kind: 7 }));
+        let html7 = matches!(probe(&self.constructs, tail, false), Some(Start::Html { kind: 7 }));
         if let Some(Leaf::Paragraph { segments, .. }) = &mut self.leaf {
             segments.pop();
         }

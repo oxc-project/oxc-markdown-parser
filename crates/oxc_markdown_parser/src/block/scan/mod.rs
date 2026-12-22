@@ -24,10 +24,7 @@ pub use html::*;
 pub use math::*;
 pub use table::*;
 
-/// Only spaces and tabs to the end.
-pub fn is_blank(tail: &str) -> bool {
-    tail.bytes().all(|b| b == b' ' || b == b'\t')
-}
+pub use crate::syntax::is_blank;
 
 /// Shrinks a byte range over `s` past its leading/trailing spaces and tabs.
 fn trim_range(s: &str, range: Range<usize>) -> Range<usize> {

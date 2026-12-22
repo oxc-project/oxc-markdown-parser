@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_markdown_parser/tests/ast.rs
 ---
-Root [0..194]
+Root [0..182]
   Paragraph [0..44]
     Text [0..15] "Single dollar: "
     MathSpan [15..24]
@@ -10,17 +10,20 @@ Root [0..194]
     MathSpan [34..41]
       pieces[0] [34..41] "$5 to $"
     Text [41..44] "10."
-  Paragraph [46..78]
-    Text [46..78] "Not liquid: {% t %} and {{ v }}."
-  Paragraph [80..124]
-    Text [80..110] "Not a wiki link: [[Page]] and "
-    Link [110..123] kind=inline dest=[118..122] "#top" angle=false
-      Text [111..116] "[Top]"
-    Text [123..124] "."
-  Paragraph [126..193]
-    Text [126..144] "Not an autolink: <"
-    AutolinkLiteral [144..164] "https://example.com>"
-    Text [164..170] ", but "
-    AutolinkLiteral [170..189] "https://example.com"
-    Text [189..193] " is."
-blanks: [45..45] [79..79] [125..125]
+  Paragraph [46..66]
+    Text [46..58] "Not liquid: "
+    MdxExpression [58..65]
+      pieces[0] [59..64] "{ v }"
+    Text [65..66] "."
+  Paragraph [68..112]
+    Text [68..98] "Not a wiki link: [[Page]] and "
+    Link [98..111] kind=inline dest=[106..110] "#top" angle=false
+      Text [99..104] "[Top]"
+    Text [111..112] "."
+  Paragraph [114..181]
+    Text [114..132] "Not an autolink: <"
+    AutolinkLiteral [132..152] "https://example.com>"
+    Text [152..158] ", but "
+    AutolinkLiteral [158..177] "https://example.com"
+    Text [177..181] " is."
+blanks: [45..45] [67..67] [113..113]

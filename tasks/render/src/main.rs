@@ -4,7 +4,7 @@
 //!
 //! Parses with the default options — the full Prettier composition plus
 //! container directives, matching the mdast oracle's configuration;
-//! `--mdx` parses in MDX mode instead.
+//! `--mdx` parses in MDX mode instead, where an input with a syntax error prints `ERROR`.
 //! `--parse-only` (the panic fuzz) skips the signatures: the array then
 //! holds empty strings, one per input, so the batch length still checks out.
 
@@ -21,8 +21,13 @@ fn main() {
         .iter()
         .map(|md| {
             let ret = Parser::with_options(&allocator, md, options).parse();
-            let sig =
-                if parse_only { String::new() } else { render::sig::signature(md, &ret.root) };
+            let sig = if parse_only {
+                String::new()
+            } else if mdx && !ret.diagnostics.is_empty() {
+                "ERROR".to_string()
+            } else {
+                render::sig::signature(md, &ret.root)
+            };
             allocator.reset();
             sig
         })
