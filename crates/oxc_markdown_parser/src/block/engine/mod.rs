@@ -239,19 +239,22 @@ impl<'s> Engine<'s> {
     /// so a new block would attach beside it, not interrupt it.
     /// Setext underlines are deliberately absent, a lazy line is never an underline.
     fn lazy_continuation(&mut self, cur: Cursor<'s>, matched: usize, content_end: u32) -> bool {
-        let mut start = cur.flow_start().and_then(|c| self.probe(c.tail(), false));
+        let flow = cur.flow_start();
+        let mut start = flow.and_then(|c| self.probe(c.tail(), false));
         // A liquid opener interrupts only as a complete construct
         if matches!(start, Some(Start::Liquid))
-            && let Some(c) = cur.flow_start()
+            && let Some(c) = flow
             && self.liquid_scan(c, content_end).is_none()
         {
             start = None;
         }
         let directive_between =
             self.stack[matched..].iter().any(|c| matches!(c, OpenContainer::Directive { .. }));
-        if !directive_between && let Some(Leaf::Paragraph { segments, .. }) = &mut self.leaf {
+        if !directive_between && let Some(Leaf::Paragraph { segments, last_deep }) = &mut self.leaf
+        {
             if start.is_none() {
                 segments.push(IrSeg { seg: cur.segment(content_end), lazy: true });
+                *last_deep = flow.is_none();
                 return true;
             }
             // micromark quirk: on a lazy line a complete type 7 tag interrupts the paragraph after all

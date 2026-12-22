@@ -52,7 +52,8 @@ impl<'s> Engine<'s> {
     pub(super) fn try_start_table(&mut self, align: Vec<TableAlign>, row: Segment) -> bool {
         let Some(Leaf::Paragraph { segments, last_deep }) = &self.leaf else { return false };
         let Some(last) = segments.last() else { return false };
-        if last.lazy || *last_deep {
+        // A lazy line is a header like any other; only the delimiter row must not be lazy
+        if *last_deep {
             return false;
         }
         let header = last.seg;
