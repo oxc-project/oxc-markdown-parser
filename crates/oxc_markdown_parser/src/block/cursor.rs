@@ -138,11 +138,11 @@ impl<'s> Cursor<'s> {
         self.partial = 0;
     }
 
-    /// Advances over `n` bytes of known-ASCII content.
+    /// Advances over `n` bytes of content without a tab, each character a column.
     pub fn bump(&mut self, n: usize) {
         debug_assert_eq!(self.partial, 0);
+        self.col += self.line[self.pos..self.pos + n].chars().count();
         self.pos += n;
-        self.col += n;
     }
 
     /// Consumes one column of whitespace if present (the optional space after `>`).
