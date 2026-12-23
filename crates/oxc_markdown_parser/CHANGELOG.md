@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.7](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.6...oxc-markdown-parser-v0.0.7) - 2026-12-23
+
+### Fixed
+
+- *(parser)* give a `|` row its cell, and count columns in characters ([#72](https://github.com/oxc-project/oxc-markdown-parser/pull/72))
+- *(parser)* let a lazy line be a table header ([#63](https://github.com/oxc-project/oxc-markdown-parser/pull/63))
+
 ## [0.0.6](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.5...oxc-markdown-parser-v0.0.6) - 2026-12-09
 
 ### Other
