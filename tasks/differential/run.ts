@@ -23,6 +23,7 @@ const TOKENS = [
   // tag, blank lines and container prefixes included.
   "<script>", "</script>", "<pre x>", "</pre>", "<textarea>\n", "<style", "</style>",
   "~~", "~", "[^1]", "[^1]: n", "- [x] ", "- [ ] ", "| a | b |", "| - | - |",
+  "|a|\n|-|\n", "|\n", "\n\n[^é]:-\t\tx\ny",
   "-|-", ":-:", "www.a.com", "http://x.y/p(q)", "u@e.com", "W", "h",
   // Label normalization: micromark folds lower→upper (σ/ς, ﬀ/FF)
   // and only collapses markdown whitespace (U+3000 stays).

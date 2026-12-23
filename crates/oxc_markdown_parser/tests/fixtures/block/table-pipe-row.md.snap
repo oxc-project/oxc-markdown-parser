@@ -1,0 +1,22 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..41]
+  Table [0..33] align=[None, None]
+    TableRow [0..9]
+      TableCell [2..3]
+        Text [2..3] "a"
+      TableCell [6..7]
+        Text [6..7] "b"
+    TableRow [20..21]
+      TableCell [21..21]
+    TableRow [22..27]
+      TableCell [24..25]
+        Text [24..25] "c"
+    TableRow [30..33]
+      TableCell [31..31]
+  Paragraph [35..40]
+    Text [35..36] "|"
+    SoftBreak [37..37]
+    Text [37..40] "|-|"
+blanks: [34..34]

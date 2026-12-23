@@ -118,6 +118,27 @@ a*😀*b
 <p>a*😀*b</p>
 ```
 
+## Astral characters before a tab
+
+micromark counts a column for each UTF-16 code unit, so a tab after an astral character on the same line can end a column early.
+A character is a code point in the spec, tab stops included; we follow the spec.
+Of all block starts, only a footnote definition's label can put such a character before a tab that matters.
+`decided by: accident (UTF-16 code units)`
+`runner: none, no token has the shape`
+
+The input has two tabs after the `-`.
+
+~~~~markdown
+[^😀]:-		x
+~~~~
+
+```html
+<!-- micromark, in the definition's list item -->
+<pre><code>x</code></pre>
+<!-- ours, as for `[^é]:` -->
+<pre><code> x</code></pre>
+```
+
 ## List after indented code
 
 An indented code block ends at the first non-indented line; nothing on that line interrupts anything.
@@ -343,6 +364,8 @@ Spec deviations we reproduce on purpose. Each was put through the same questions
   `a\n{% x %}\nb`: paragraph, liquid, paragraph). Intent: prettier/prettier#20087 runs the whole construct in interrupt mode.
 - **During table continuation a liquid opener is only a candidate** (`{% x` stays a row unless the tag completes).
   Intent: `_gfmTableDynamicInterruptHack` exists for exactly this.
+- **A row that is only a `|` has an empty cell** (`|a|\n|-|\n|`; GitHub ends the table there and reads a paragraph).
+  The GFM spec does not cover it, and Prettier prints the row; as a header it is no table for either.
 - **Whitespace-only text after a task-list checkbox** (`- [x]   \n  :-:` is a table, not a task item).
   No deviation: the table construct runs before the task-list check, in cmark-gfm as well.
 

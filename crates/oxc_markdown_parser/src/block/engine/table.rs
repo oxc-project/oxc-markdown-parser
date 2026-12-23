@@ -32,7 +32,11 @@ impl<'s> Engine<'s> {
         };
         let Some(c) = row_at else { return false };
         let span = Span::new(c.offset(), content_end);
-        let cells = row_cell_spans(self.source, span);
+        let mut cells = row_cell_spans(self.source, span);
+        // Only a `|`: an empty cell here, while a header of it has none (and is no header)
+        if cells.is_empty() {
+            cells.push(Span::empty(c.trimmed_span().end));
+        }
         if let Some(Leaf::Table { rows, end, .. }) = &mut self.leaf {
             rows.push(IrRow { span, cells });
             *end = content_end;
