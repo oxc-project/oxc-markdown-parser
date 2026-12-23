@@ -11,6 +11,9 @@
 //     `<git-ref>` (`main`, a release tag). Fails when Prettier moved, which
 //     means: re-vendor, re-read the composition, bump the headers. Run by
 //     hand when bumping Prettier, not in CI.
+//
+// The npm versions in `package.json` are Prettier's at the pinned commit, and
+// Renovate leaves them alone: bump them by hand in the same step.
 import fs from "node:fs";
 import path from "node:path";
 

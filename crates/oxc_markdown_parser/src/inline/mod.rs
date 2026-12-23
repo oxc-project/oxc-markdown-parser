@@ -1,7 +1,7 @@
 //! Inline phase.
 //!
 //! micromark-shaped single pass: special characters are scanned left to right;
-//! code spans, autolinks and raw HTML resolve immediately (they outrank everything),
+//! code spans, autolinks, raw HTML, the extensions and MDX resolve immediately (they outrank everything),
 //! `*`/`_` runs and brackets are only recorded;
 //! a bracket close and the end of the run resolve them (`emphasis`, `link`),
 //! and the flat node list becomes a tree once (`emphasis::build`).
