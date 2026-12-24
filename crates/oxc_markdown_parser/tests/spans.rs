@@ -56,6 +56,10 @@ impl Checker<'_> {
 }
 
 impl Visitor for Checker<'_> {
+    fn source(&self) -> &str {
+        self.source
+    }
+
     fn enter(&mut self, name: &'static str, span: Span, facts: Vec<Fact<'_>>) {
         let parent = self.stack.last().map(|o| o.span);
         if self.contained(name, span, parent) {

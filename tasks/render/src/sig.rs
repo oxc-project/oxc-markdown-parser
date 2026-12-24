@@ -49,6 +49,11 @@ impl<'s> Sig<'s> {
         Segment::join(self.source, pieces)
     }
 
+    /// An expression as JavaScript sees it.
+    fn code(&self, expression: &MdxExpression<'_>) -> Cow<'s, str> {
+        self.join(&expression.code_pieces(self.source).collect::<Vec<_>>())
+    }
+
     fn title(&self, title: Option<&[Segment]>) -> String {
         title.map(|t| decode::title(self.source, t)).unwrap_or_default()
     }
@@ -124,7 +129,7 @@ impl<'s> Sig<'s> {
                     let raw = self.slice(w.span);
                     out.push_str(&raw[2..raw.len() - 2]);
                 }
-                Inline::MdxExpression(e) => out.push_str(&self.join(&e.pieces)),
+                Inline::MdxExpression(e) => out.push_str(&self.code(e)),
                 Inline::DirectiveAttributes(a) => {
                     out.push_str(strip_delims(&self.join(&a.pieces)));
                 }
@@ -238,7 +243,7 @@ impl<'s> Sig<'s> {
                 self.blocks(&d.children);
             }
             Block::MdxExpression(e) => {
-                let _ = write!(self.out, "expr{{{}}}", q(&self.join(&e.pieces)));
+                let _ = write!(self.out, "expr{{{}}}", q(&self.code(e)));
             }
             Block::MdxJsx(e) => {
                 self.tag(&e.opening);
@@ -305,7 +310,7 @@ impl<'s> Sig<'s> {
                 let _ = write!(self.out, "liquid{{{}}}", q(&value));
             }
             Inline::MdxExpression(e) => {
-                let _ = write!(self.out, "expr{{{}}}", q(&self.join(&e.pieces)));
+                let _ = write!(self.out, "expr{{{}}}", q(&self.code(e)));
             }
             // Without the directive constructs, an expression to the oracle too
             Inline::DirectiveAttributes(a) => {
@@ -325,16 +330,23 @@ impl<'s> Sig<'s> {
         let mut out = format!("jsx{{{}}}{{", q(&name(&tag.name)));
         for attribute in &tag.attributes {
             let _ = match attribute {
-                MdxJsxAttribute::Spread(e) => write!(out, "expr{{{}}}", q(&self.join(&e.pieces))),
+                MdxJsxAttribute::Spread(e) => write!(out, "expr{{{}}}", q(&self.code(e))),
                 MdxJsxAttribute::Named(n) => {
                     let name = name(&n.name);
                     match &n.value {
                         None => write!(out, "{name}"),
                         Some(MdxJsxAttributeValue::Expression(e)) => {
-                            write!(out, "{name}=expr{{{}}}", q(&self.join(&e.pieces)))
+                            write!(out, "{name}=expr{{{}}}", q(&self.code(e)))
                         }
                         Some(MdxJsxAttributeValue::String(s)) => {
-                            write!(out, "{name}={}", q(&decode(&self.join(&s.pieces), false)))
+                            write!(
+                                out,
+                                "{name}={}",
+                                q(&decode(
+                                    &self.join(&s.value_pieces(self.source).collect::<Vec<_>>()),
+                                    false
+                                ))
+                            )
                         }
                     }
                 }

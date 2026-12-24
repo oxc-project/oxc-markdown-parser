@@ -558,11 +558,9 @@ pub struct MdxEsm {
 /// and when that fails, the boundary may be wrong too.
 #[derive(Debug)]
 pub struct MdxExpression<'a> {
-    /// The code between the braces as MDX hands it to JavaScript, one segment per line:
-    /// a continuation line has lost its container prefixes, and then up to 2 columns of indent
-    /// (inside a template literal too).
+    /// Verbatim, braces included, one segment per line.
+    /// This is not yet what JavaScript sees: see [`code_pieces`](Self::code_pieces).
     pub pieces: ArenaVec<'a, Segment>,
-    /// Braces included.
     pub span: Span,
 }
 
@@ -641,9 +639,8 @@ pub enum MdxJsxAttributeValue<'a> {
 /// An attribute's string.
 #[derive(Debug)]
 pub struct MdxJsxString<'a> {
-    /// The text between the quotes, one segment per line, character references not decoded.
-    /// A continuation line has lost all of its indent: its value has none.
+    /// Verbatim, quotes included, one segment per line.
+    /// This is not yet its value: see [`value_pieces`](Self::value_pieces).
     pub pieces: ArenaVec<'a, Segment>,
-    /// Quotes included.
     pub span: Span,
 }

@@ -14,6 +14,7 @@ use crate::input::Input;
 use crate::pos::{Segment, Span};
 use crate::syntax::unicode::is_whitespace;
 
+use super::js::Lexer;
 use super::jsx;
 
 /// A tag or an expression, in positions of the [`Input`] it was scanned from.
@@ -23,32 +24,96 @@ pub enum Item {
     Expression(Range<usize>),
 }
 
-/// An expression's code, see [`MdxExpression::pieces`].
-fn code<'x>(input: &'x Input, r: Range<usize>) -> impl Iterator<Item = Segment> + use<'x> {
-    // An empty first piece is right after the `{`, not where the line ending there leads
-    let start = input.offset(r.start - 1) + 1;
-    input.pieces_iter(r).enumerate().map(move |(i, piece)| {
+/// `pieces` without the one-byte delimiters around them, a continuation line also without what `strip` takes off.
+fn inner(pieces: &[Segment], strip: impl Fn(Segment) -> Segment) -> impl Iterator<Item = Segment> {
+    pieces.iter().enumerate().map(move |(i, &(mut piece))| {
+        piece.span.end -= u32::from(i + 1 == pieces.len());
         if i == 0 {
-            return if piece.span.is_empty() { Segment::new(Span::empty(start), 0) } else { piece };
+            piece.span.start += 1;
+            return piece;
         }
-        let mut cur = Cursor::resume(input.source, piece);
-        // micromark-factory-mdx-expression's `indentSize`
-        cur.skip_indent_up_to(2);
-        cur.segment(piece.span.end)
+        strip(piece)
     })
 }
 
-/// A string's text, see [`MdxJsxString::pieces`].
-#[expect(clippy::cast_possible_truncation)] // in-line lengths
-fn string<'x>(input: &'x Input, r: Range<usize>) -> impl Iterator<Item = Segment> + use<'x> {
-    code(input, r).enumerate().map(|(i, piece)| {
-        if i == 0 {
-            return piece;
+/// An expression's continuation line past the indent MDX takes off.
+/// What is left of a tab there is in mdast's `value`, but not in what acorn reads (micromark-util-events-to-acorn).
+fn strip_indent(source: &str, piece: Segment) -> Segment {
+    let mut cur = Cursor::resume(source, piece);
+    // micromark-factory-mdx-expression's `indentSize`
+    cur.skip_indent_up_to(2);
+    Segment::new(Span::new(cur.offset(), piece.span.end), 0)
+}
+
+impl MdxExpression<'_> {
+    /// The code between the braces as MDX hands it to JavaScript, one segment for each of `pieces`:
+    /// a continuation line has lost up to 2 columns of indent, or the whole tab they end in
+    /// (inside a template literal too).
+    pub fn code_pieces(&self, source: &str) -> impl Iterator<Item = Segment> {
+        inner(&self.pieces, move |piece| strip_indent(source, piece))
+    }
+
+    /// For each of `pieces`, the line past the indent MDX takes off, if it starts inside a string or a template literal.
+    ///
+    /// There, whitespace is part of a value, at the end of the line before it too.
+    /// To keep the value in another place, print the container's prefix, 2 spaces (MDX takes them off again) and this;
+    /// `pieces` will not do, a tab may be another width there.
+    /// Any other line can be indented at will.
+    pub fn literal_lines(&self, source: &str) -> Vec<Option<Span>> {
+        let mut lines = vec![None; self.pieces.len()];
+        self.find_literals(source, &self.pieces, &mut lines);
+        lines
+    }
+
+    /// `pieces`: the lines to report, from the one the expression opens on, which can be a tag's.
+    fn find_literals(&self, source: &str, pieces: &[Segment], lines: &mut [Option<Span>]) {
+        if self.pieces.len() == 1 {
+            return;
         }
-        let line = piece.span.slice(input.source);
-        let indent = line.len() - line.trim_start_matches(is_whitespace).len();
-        Segment::new(Span::new(piece.span.start + indent as u32, piece.span.end), 0)
-    })
+        let mut lexer = Lexer::new();
+        for ((code, piece), line) in inner(&self.pieces, |piece| piece).zip(pieces).zip(lines) {
+            if lexer.in_literal() {
+                *line = Some(strip_indent(source, *piece).span);
+            }
+            let end = lexer.line(code.span.slice(source));
+            debug_assert_eq!(end, None, "the parse ended at the `}}` past the last piece");
+        }
+    }
+}
+
+impl MdxJsxTag<'_> {
+    /// [`MdxExpression::literal_lines`] of the attributes' expressions, for each of the tag's `pieces`.
+    /// Not of its strings: MDX takes all the indent off their lines.
+    pub fn literal_lines(&self, source: &str) -> Vec<Option<Span>> {
+        let mut lines = vec![None; self.pieces.len()];
+        for attribute in &self.attributes {
+            let expression = match attribute {
+                MdxJsxAttribute::Spread(expression) => &**expression,
+                MdxJsxAttribute::Named(named) => match &named.value {
+                    Some(MdxJsxAttributeValue::Expression(expression)) => expression,
+                    _ => continue,
+                },
+            };
+            // The line it opens on, whose piece is the last to start before it
+            let start = expression.span.start;
+            let first = self.pieces.partition_point(|piece| piece.span.start <= start) - 1;
+            expression.find_literals(source, &self.pieces[first..], &mut lines[first..]);
+        }
+        lines
+    }
+}
+
+impl MdxJsxString<'_> {
+    /// The text between the quotes, one segment for each of `pieces`, character references not decoded.
+    /// A continuation line has lost all of its indent.
+    #[expect(clippy::cast_possible_truncation)] // in-line lengths
+    pub fn value_pieces(&self, source: &str) -> impl Iterator<Item = Segment> {
+        inner(&self.pieces, move |piece| {
+            let line = piece.span.slice(source);
+            let indent = line.len() - line.trim_start_matches(is_whitespace).len();
+            Segment::new(Span::new(piece.span.start + indent as u32, piece.span.end), 0)
+        })
+    }
 }
 
 /// A name's parts between whitespace, see [`MdxJsxTag::name`].
@@ -61,8 +126,7 @@ fn name<'x>(input: &'x Input, r: Range<usize>) -> impl Iterator<Item = Span> + u
 }
 
 fn expression<'a>(allocator: &'a Allocator, input: &Input, r: Range<usize>) -> MdxExpression<'a> {
-    let pieces = ArenaVec::from_iter_in(code(input, r.start + 1..r.end - 1), &allocator);
-    MdxExpression { pieces, span: input.span(r) }
+    MdxExpression { pieces: input.pieces_in(r.clone(), allocator), span: input.span(r) }
 }
 
 fn opening_tag<'a>(allocator: &'a Allocator, input: &Input, tag: jsx::Tag) -> MdxJsxTag<'a> {
@@ -77,8 +141,7 @@ fn opening_tag<'a>(allocator: &'a Allocator, input: &Input, tag: jsx::Tag) -> Md
                     MdxJsxAttributeValue::Expression(expression(allocator, input, r))
                 }
                 jsx::Value::String(r) => {
-                    let text = string(input, r.start + 1..r.end - 1);
-                    let pieces = ArenaVec::from_iter_in(text, &allocator);
+                    let pieces = input.pieces_in(r.clone(), allocator);
                     MdxJsxAttributeValue::String(MdxJsxString { pieces, span: input.span(r) })
                 }
             });

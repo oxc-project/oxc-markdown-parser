@@ -13,7 +13,7 @@ Root [0..113]
   Paragraph [46..66]
     Text [46..58] "Not liquid: "
     MdxExpression [58..65]
-      pieces[0] [59..64] "{ v }"
+      pieces[0] [58..65] "{{ v }}"
     Text [65..66] "."
   Paragraph [68..112]
     Text [68..98] "Not a wiki link: [[Page]] and "
