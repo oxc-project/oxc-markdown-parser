@@ -216,7 +216,7 @@ function signature(src, tree) {
         break;
       case "containerDirective":
         // The `[label]` of the fence line is a paragraph child to mdast;
-        // our fence line stays verbatim, label included (see AGENTS.md).
+        // our fence line stays verbatim, label included.
         out += "dir";
         blocks(n.children.filter((c) => !c.data?.directiveLabel));
         break;
@@ -299,8 +299,8 @@ function signature(src, tree) {
 
 // After the checkbox `mdast-util-gfm-task-list-item` drops one character
 // of the first text, so extra spaces stay text and `\r\n` leaves a `\n`.
-// Our paragraph starts at the content and drops a leading soft break
-// (AGENTS.md). Returns the item's children with that prefix removed from a
+// Our paragraph starts at the content and drops a leading soft break,
+// so what follows an otherwise empty checkbox line is not compared. Returns the item's children with that prefix removed from a
 // copy of the first paragraph; the tree itself is left as parsed.
 function trimTaskText(children) {
   const [paragraph, ...rest] = children;
