@@ -1,0 +1,79 @@
+import { Tabs, TabItem } from "@theme/Tabs";
+import Chart from "../components/Chart.jsx";
+
+export const releases = [
+  { version: "2.0.0", downloads: 48_200 },
+  { version: "1.9.3", downloads: 12_750 },
+];
+
+export const Badge = ({ children, color = "green" }) => (
+  <span style={{ background: color, padding: "0 0.5rem" }}>{children}</span>
+);
+
+# Getting started <Badge>stable</Badge>
+
+{/* The version comes from the list above. */}
+
+The current release is **{releases[0].version}**, downloaded {releases[0].downloads.toLocaleString()} times. Upgrading from {releases[1].version}? Read the [migration guide](/migrate) first.
+
+<Tabs groupId="package-manager" defaultValue="npm">
+  <TabItem value="npm" label="npm">
+
+    ```sh
+    npm install --save-dev example-toolkit
+    ```
+
+  </TabItem>
+  <TabItem value="pnpm" label="pnpm">
+
+    ```sh
+    pnpm add -D example-toolkit
+    ```
+
+  </TabItem>
+</Tabs>
+
+## Configuration
+
+Create `toolkit.config.js` next to `package.json`:
+
+```js
+export default {
+  entry: ["src/index.ts"],
+  minify: process.env.NODE_ENV === "production",
+};
+```
+
+<Callout type="warning" title={`Changed in ${releases[0].version}`}>
+  The `target` option no longer accepts *numbers*. Use a string such as `"es2022"`.
+
+  - Old: `target: 2022`
+  - New: `target: "es2022"`
+</Callout>
+
+| Option | Default | Since |
+| --- | --- | --- |
+| `entry` | `"src/index.ts"` | <Badge color="gray">1.0</Badge> |
+| `minify` | `false` | <Badge>2.0</Badge> |
+
+## Downloads
+
+<Chart
+  data={releases.map(({ version, downloads }) => ({ x: version, y: downloads }))}
+  height={240}
+  {...{ animated: false }}
+/>
+
+{releases.length > 1 && (
+  <ul>
+    {releases.map((release) => (
+      <li key={release.version}>{release.version}: {"}"}</li>
+    ))}
+  </ul>
+)}
+
+Growth follows $d_{n+1} = r \cdot d_n$, where <var>r</var> is measured weekly.
+
+1. Install the package.
+2. Run <kbd>npx example-toolkit</kbd>.
+3. Open <a href={`http://localhost:${3000}`}>the preview</a>.
