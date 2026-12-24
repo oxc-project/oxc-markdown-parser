@@ -126,8 +126,9 @@ impl<'s> Sig<'s> {
                 Inline::DirectiveAttributes(a) => {
                     out.push_str(strip_delims(&self.join(&a.pieces)));
                 }
-                // No text content: a break, a footnote call, a JSX element
-                Inline::HardBreak(_) | Inline::FootnoteReference(_) | Inline::MdxJsx(_) => {}
+                Inline::MdxJsx(e) => self.alt(&e.children, out),
+                // No text content: a break, a footnote call
+                Inline::HardBreak(_) | Inline::FootnoteReference(_) => {}
             }
         }
     }
@@ -237,7 +238,11 @@ impl<'s> Sig<'s> {
             Block::MdxExpression(e) => {
                 let _ = write!(self.out, "expr{{{}}}", q(&self.join(&e.pieces)));
             }
-            Block::MdxEsm(_) | Block::MdxJsx(_) => self.out.push_str("mdx"),
+            Block::MdxJsx(e) => {
+                self.tag(&e.opening);
+                self.blocks(&e.children);
+            }
+            Block::MdxEsm(_) => self.out.push_str("mdx"),
         }
     }
 
@@ -299,8 +304,37 @@ impl<'s> Sig<'s> {
                 let value = self.join(&a.pieces);
                 let _ = write!(self.out, "expr{{{}}}", q(strip_delims(&value)));
             }
-            Inline::MdxJsx(_) => self.out.push_str("mdx"),
+            Inline::MdxJsx(e) => {
+                self.tag(&e.opening);
+                self.inlines(&e.children);
+            }
         }
+    }
+
+    /// An element's name and attributes; the caller adds its children, blocks or inlines.
+    fn tag(&mut self, tag: &MdxJsxTag<'_>) {
+        let name = |parts: &[Span]| parts.iter().map(|part| self.slice(*part)).collect::<String>();
+        let mut out = format!("jsx{{{}}}{{", q(&name(&tag.name)));
+        for attribute in &tag.attributes {
+            let _ = match attribute {
+                MdxJsxAttribute::Spread(e) => write!(out, "expr{{{}}}", q(&self.join(&e.pieces))),
+                MdxJsxAttribute::Named(n) => {
+                    let name = name(&n.name);
+                    match &n.value {
+                        None => write!(out, "{name}"),
+                        Some(MdxJsxAttributeValue::Expression(e)) => {
+                            write!(out, "{name}=expr{{{}}}", q(&self.join(&e.pieces)))
+                        }
+                        Some(MdxJsxAttributeValue::String(s)) => {
+                            write!(out, "{name}={}", q(&decode(&self.join(&s.pieces), false)))
+                        }
+                    }
+                }
+            };
+            out.push(',');
+        }
+        self.out.push_str(&out);
+        self.out.push('}');
     }
 
     fn link(&mut self, tag: &str, kind: &LinkKind<'_>) {

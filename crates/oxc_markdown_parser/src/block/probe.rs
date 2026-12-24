@@ -57,8 +57,8 @@ pub enum Start {
     Directive {
         len: u32,
     },
-    /// Only the `{`: like liquid, the open site validates the full construct.
-    Expression,
+    /// A tag's `<` or an expression's `{` only: like liquid, the open site validates the full construct.
+    Mdx,
 }
 
 impl Start {
@@ -111,8 +111,10 @@ pub fn probe(constructs: &Constructs, tail: &str, para_open: bool) -> Option<Sta
     if constructs.liquid && syntax::liquid::open(tail).is_some() {
         return Some(Start::Liquid);
     }
-    if constructs.mdx_expression_flow && tail.starts_with('{') {
-        return Some(Start::Expression);
+    if constructs.mdx_expression_flow && tail.starts_with('{')
+        || constructs.mdx_jsx_flow && tail.starts_with('<')
+    {
+        return Some(Start::Mdx);
     }
     if constructs.container_directive
         && let Some(len) = scan::directive_fence_open(tail)

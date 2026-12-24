@@ -1,0 +1,9 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..11]
+  Paragraph [0..4]
+    Text [0..4] "a <1"
+  MdxJsx [6..10] opening=[6..10] "<B/>" name=[[7..8] "B"] self_closing=true
+blanks: [5..5]
+diagnostic: unexpected character or end in this JSX tag (write `\<` for text, `{/* */}` for a comment) at 3..4

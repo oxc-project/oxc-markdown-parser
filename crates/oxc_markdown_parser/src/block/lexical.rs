@@ -16,6 +16,7 @@ use crate::options::Constructs;
 use crate::syntax;
 
 use super::cursor::Cursor;
+use super::engine::{Run, RunStep};
 use super::probe::{Start, probe};
 use super::scan;
 
@@ -38,8 +39,8 @@ pub enum LineStart {
     DirectiveOpener,
     /// A bare `:::` run: closes an open directive, inert otherwise.
     DirectiveCloser,
-    /// An MDX expression, alone on the line or still open at its end.
-    MdxExpression,
+    /// An MDX tag or expression (more of them may follow), alone on the line or still open at its end.
+    Mdx,
     FootnoteDefinition,
     ListItem,
     /// Only reported with `in_paragraph`
@@ -83,15 +84,11 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
                 LineStart::Liquid
             }
             Start::Directive { .. } => LineStart::DirectiveOpener,
-            Start::Expression => {
-                // Text when something follows its `}`; an unclosed one may still close on a later line
-                if let Some(close) = syntax::js::Lexer::new().line(&tail[1..])
-                    && !scan::is_blank(&tail[close + 2..])
-                {
-                    return None;
-                }
-                LineStart::MdxExpression
-            }
+            Start::Mdx => match Run::default().line(constructs, tail, 0) {
+                RunStep::Done(_) | RunStep::More { .. } => LineStart::Mdx,
+                // Text, or an error wherever it is
+                RunStep::Text | RunStep::Error(_) => return None,
+            },
             Start::FootnoteDef { .. } => LineStart::FootnoteDefinition,
             Start::ListItem { .. } => LineStart::ListItem,
             Start::TableDelimiter(_) => LineStart::TableDelimiterRow,
@@ -203,11 +200,14 @@ mod tests {
     }
 
     #[test]
-    fn mdx_expression() {
+    fn mdx() {
         let mdx = |line| line_start(&Constructs::mdx(), line, true);
-        assert_eq!(mdx("{a} "), Some(LineStart::MdxExpression));
-        assert_eq!(mdx("{a"), Some(LineStart::MdxExpression));
-        assert_eq!(mdx("{'}'} b"), None);
+        for line in ["{a} ", "{a", "<A>", "  <A b='", "</A> {b}<C/>"] {
+            assert_eq!(mdx(line), Some(LineStart::Mdx), "{line}");
+        }
+        for line in ["{'}'} b", "<A>b", "< a", "<1"] {
+            assert_eq!(mdx(line), None, "{line}");
+        }
     }
 
     /// The rows below the probe table carry their own construct gates

@@ -11,6 +11,7 @@ pub mod directive;
 mod entities;
 pub mod html;
 pub mod js;
+pub mod jsx;
 pub mod label;
 pub mod link_target;
 pub mod liquid;

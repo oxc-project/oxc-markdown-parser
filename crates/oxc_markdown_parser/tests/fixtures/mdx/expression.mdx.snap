@@ -81,10 +81,10 @@ Root [0..327]
     Text [284..285] " "
     MathSpan [285..292]
       pieces[0] [285..292] "$x_{y}$"
-    Text [292..296] " <b>"
-    MdxExpression [296..299]
-      pieces[0] [297..298] "z"
-    Text [299..303] "</b>"
+    Text [292..293] " "
+    MdxJsx [293..303] opening=[293..296] "<b>" name=[[294..295] "b"] self_closing=false closing=[299..303] "</b>"
+      MdxExpression [296..299]
+        pieces[0] [297..298] "z"
   Paragraph [305..314]
     MdxExpression [305..312]
       pieces[0] [306..307] "a"

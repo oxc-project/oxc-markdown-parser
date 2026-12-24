@@ -421,10 +421,12 @@ GitHub keeps both lists tight, as we do.
 MDX asks acorn at each `}` whether the text so far is an expression; a lexer (`src/syntax/js.rs`) finds the `}` here.
 So JavaScript that acorn rejects still gives a tree: MDX reports an error, and here the consumer that parses the code does.
 A `/` or a `<` is an operand or an operator by what came before it, a `}` included, which the lexer works out without a grammar.
-One valid shape is known to end elsewhere, in code JavaScript rejects: a ternary in a `case`, whose `:` it takes for the `case`'s
-(`case a ? b : {} / /}/:`). There is none in 67,241 local `.js` / `.jsx` / `.mjs` files, each wrapped as one,
-and in 20 million generated expressions no early end left code that JavaScript accepts.
-The other exception is acorn's: it takes a class or a function after a ternary's `:` for a declaration, and the regular expression below for one, where JavaScript has a division.
+No valid expression is known to end elsewhere: not in 67,241 local `.js` / `.jsx` / `.mjs` files, each wrapped as one,
+nor in millions of generated ones.
+The exception is acorn's: it takes a class or a function after a ternary's `:` for a declaration,
+and the regular expression below for one, where JavaScript has a division.
+A tag's attributes have two rules on top that are the consumer's too: the expression in `b={}` cannot be empty,
+and one without a name must be a spread (`{...c}`).
 `decided by: cost; acorn's reading is an accident of its tokenizer`
 `runner: none, the runner skips what acorn rejects, and no token has the other shape`
 
@@ -436,6 +438,23 @@ The other exception is acorn's: it takes a class or a function after a ternary's
 ```text
 MDX:  one expression
 ours: the expression ends at the `}` between the slashes, which JavaScript rejects as well
+```
+
+## Names in JSX tags take any non-ASCII character
+
+MDX asks for Unicode's `ID_Start` and `ID_Continue` in a tag's or attribute's name.
+Here any non-ASCII character but whitespace will do.
+So a name MDX rejects (`<²a>`) gives an element; no name it accepts is lost.
+`decided by: cost (the tables); more is accepted, nothing is read differently`
+`runner: none, no token has the shape`
+
+~~~~mdx
+<²a />
+~~~~
+
+```text
+MDX:  a syntax error
+ours: an element named `²a`
 ```
 
 ## Kept: quirks weighed and reproduced

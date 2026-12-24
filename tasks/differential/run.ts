@@ -48,9 +48,11 @@ const TOKENS = [
 
 // Without indented code every construct starts, continues and closes at any depth:
 // each one that has a column limit in markdown, past it.
-// The tokens with braces would fail nearly every input: MDX gets expressions of its own.
+// The tokens with braces or a `<` would fail nearly every input: MDX gets expressions and tags of its own.
 const MDX_TOKENS = [
-  ...TOKENS.filter((token) => !/[{}]/.test(token)),
+  ...TOKENS.filter((token) => !/[{}<]/.test(token)),
+  "<B/>", "\n<B />\n", "<A>x</A>", "\n<A>\n\nx\n\n</A>\n", "\n<A>\n- x\n</A>\n", "<A>\nx\n</A>", "<a b='&lt;\n   c' d.e>".replace(".", ":") + "</a>",
+  "<a\n  b={`\n    }`} {...c}\n/>", "<></>", "<A.b>*y*</A.b>", "\n<A>{a}</A>{a}<B/> \n", "\n> <A>\n> x\n> </A>\n", "\\<", "< ", "<A>", "</A>",
   "{a}", "\n{a}\n", "\n{a} \n", "{'}'}", "{`}\n    b\n\tc`}", "{\n\n   a\n}", "\n> {a\n>    + b}\n", "{a\n", "\n+ b}", "{/* }\n */}",
   "{a // }\n}", "{a / b}/", "{/}/.test(a)}", "{<b>it's {'}'}</b>}", "{<b c='}'>'</b>}", "{}", "\\{", "}", ":a{b}", "::a[b]{c=d}",
   "\n      ", "\n\t", "\n    - a", "\n     > ", "\n     1. ", "-      ", "1.\t\t",

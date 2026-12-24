@@ -6,6 +6,7 @@
 //! The builder turns it into the arena AST and runs the inline phase per leaf.
 
 use crate::ast::Destination;
+use crate::mdx::Item;
 use crate::pos::{Segment, Span};
 
 pub struct IrSeg {
@@ -78,8 +79,10 @@ pub enum Ir {
         pieces: Vec<Segment>,
         span: Span,
     },
-    MdxExpression {
-        pieces: Vec<Segment>,
+    /// Tags and expressions, in positions of `segments` joined.
+    Mdx {
+        items: Vec<Item>,
+        segments: Vec<IrSeg>,
         span: Span,
     },
     ContainerDirective {
@@ -117,7 +120,7 @@ impl Ir {
             | Ir::FootnoteDefinition { span, .. }
             | Ir::MathBlock { span, .. }
             | Ir::Liquid { span, .. }
-            | Ir::MdxExpression { span, .. }
+            | Ir::Mdx { span, .. }
             | Ir::ContainerDirective { span, .. } => *span,
         }
     }

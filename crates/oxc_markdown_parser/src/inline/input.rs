@@ -9,11 +9,11 @@ use std::ops::Range;
 
 use oxc_allocator::{Allocator, ArenaVec};
 
-use crate::block::{Cursor, EXPRESSION_INDENT, IrSeg};
+use crate::block::IrSeg;
 use crate::pos::{Segment, Span};
 
 pub struct Input<'t> {
-    source: &'t str,
+    pub source: &'t str,
     pub text: &'t str,
     /// `text` is ASCII: no piece of it needs a CJK scan.
     pub ascii: bool,
@@ -122,23 +122,9 @@ impl<'t> Input<'t> {
         self.pieces_iter(r).collect()
     }
 
-    /// The pieces of an MDX expression's code (see [`crate::ast::MdxExpression::pieces`]).
-    pub fn expression_pieces(&self, r: Range<usize>) -> impl Iterator<Item = Segment> {
-        self.pieces_iter(r.clone()).enumerate().map(move |(i, piece)| {
-            if i == 0 {
-                // An empty one is right after the `{`, not where the line ending there leads
-                let empty = Segment::new(Span::empty(self.offset(r.start - 1) + 1), 0);
-                return if piece.span.is_empty() { empty } else { piece };
-            }
-            let mut cur = Cursor::resume(self.source, piece);
-            cur.skip_indent_up_to(EXPRESSION_INDENT);
-            cur.segment(piece.span.end)
-        })
-    }
-
     /// One piece per line the range touches
     /// (a range ending right after a separator has an empty piece on the next line).
-    fn pieces_iter(&self, r: Range<usize>) -> impl Iterator<Item = Segment> {
+    pub fn pieces_iter(&self, r: Range<usize>) -> impl Iterator<Item = Segment> {
         (self.line_of(r.start)..=self.line_of(r.end)).map(move |i| self.piece(i, r.clone()))
     }
 
@@ -156,7 +142,12 @@ impl<'t> Input<'t> {
         let end = r.end.min(self.line_end(i)).max(start);
         let content = line.joined + usize::from(line.padding);
         let padding = content.saturating_sub(start).min(end - start);
-        let source = self.offset(start + padding);
+        // A line wholly in the range is itself, even empty, where a position maps to the next one
+        let source = if r.start < line.joined {
+            line.source + (start + padding).saturating_sub(content) as u32
+        } else {
+            self.offset(start + padding)
+        };
         Segment::new(Span::new(source, source + (end - start - padding) as u32), padding as u8)
     }
 }

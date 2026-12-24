@@ -29,11 +29,13 @@ use oxc_allocator::{Allocator, ArenaVec};
 use crate::ast::*;
 use crate::block::IrSeg;
 use crate::diagnostic::{Diagnostic, DiagnosticKind};
+use crate::mdx::Siblings;
 use crate::options::Constructs;
-use crate::syntax;
+use crate::syntax::{self, jsx};
 use emphasis::{Delim, Formed};
 use input::Input;
 use link::Bracket;
+use lower::Lower;
 
 /// Proto-node over joined-text ranges; converted to the arena AST at the end.
 pub enum PN {
@@ -64,6 +66,7 @@ pub enum PN {
     Liquid(Range<usize>),
     /// Braces included.
     Expression(Range<usize>),
+    Tag(Box<jsx::Tag>),
     DirectiveAttributes(Range<usize>),
     /// `len` marker characters each side: `**` / `__` is strong, `~` or `~~` strikethrough.
     Emph {
@@ -89,6 +92,7 @@ impl PN {
     fn range(&self) -> Range<usize> {
         match self {
             PN::SoftBreak(p) => *p..*p,
+            PN::Tag(tag) => tag.r.clone(),
             PN::Text(r)
             | PN::AutolinkLiteral(r)
             | PN::MathSpan(r)
@@ -114,7 +118,7 @@ pub enum PLinkKind {
 
 /// Per-leaf buffers, cleared and reused across a document's leaves, and what accumulates over them.
 pub struct Scratch {
-    input: input::Buffers,
+    pub input: input::Buffers,
     nodes: Vec<PN>,
     pub diagnostics: Vec<Diagnostic>,
 }
@@ -125,9 +129,19 @@ impl Scratch {
     }
 }
 
+/// What a text is of, where micromark tells its end differently.
+#[derive(Clone, Copy)]
+pub enum Leaf {
+    /// A paragraph or a setext heading: whitespace after its text is still the text's.
+    Paragraph,
+    /// An ATX heading or a table cell: the text ends before it.
+    Line,
+}
+
 pub fn inlines<'a>(
     allocator: &'a Allocator,
     source: &str,
+    leaf: Leaf,
     segments: &[IrSeg],
     refs: &RefMap,
     constructs: &Constructs,
@@ -139,6 +153,14 @@ pub fn inlines<'a>(
     let input = Input::new(source, segments, &mut scratch.input);
     let mut tk = Tokenizer {
         t: input.text,
+        line_end: 0,
+        space_after: match leaf {
+            Leaf::Paragraph => {
+                let end = segments[segments.len() - 1].seg.span.end as usize;
+                matches!(source.as_bytes().get(end), Some(b' ' | b'\t'))
+            }
+            Leaf::Line => false,
+        },
         refs,
         constructs,
         pos: 0,
@@ -157,19 +179,23 @@ pub fn inlines<'a>(
     };
     tk.next_email_start();
     tk.run();
-    let mut out = ArenaVec::new_in(&allocator);
-    emphasis::build(tk.nodes.drain(..), &mut tk.formed, |pn| {
-        lower::push_ast(allocator, &input, pn, &mut out);
-    });
-    if let Some((kind, r)) = tk.error {
+    if let Some((kind, r)) = tk.error.take() {
         scratch.diagnostics.push(Diagnostic::new(kind, input.span(r)));
     }
+    let mut lower = Lower { allocator, input: &input, diagnostics: &mut scratch.diagnostics };
+    let mut out = Siblings::new(allocator, 0);
+    emphasis::build(tk.nodes.drain(..), &mut tk.formed, |pn| lower.push(pn, &mut out));
+    let out = out.finish(allocator, lower.diagnostics);
     scratch.nodes = tk.nodes;
     out
 }
 
 pub struct Tokenizer<'i, 'r> {
     t: &'i str,
+    /// The end of the line last looked at, see [`Tokenizer::line_end`].
+    line_end: usize,
+    /// Whitespace followed the text, a paragraph's.
+    space_after: bool,
     refs: &'r RefMap,
     constructs: &'r Constructs,
     pos: usize,
@@ -196,7 +222,7 @@ pub struct Tokenizer<'i, 'r> {
     /// Where the search for the next `@` resumes.
     at_cursor: usize,
     /// The document has no MDX syntax error so far; after one, MDX constructs are text
-    /// (see `Engine::expression_scan`).
+    /// (see `Engine::mdx_scan`).
     no_error: bool,
     error: Option<(DiagnosticKind, Range<usize>)>,
 }
@@ -428,9 +454,11 @@ impl Tokenizer<'_, '_> {
         self.text_start = self.pos;
     }
 
-    /// `<`: autolink, then raw HTML.
-    /// Also the MDX JSX toggle point (the `mdx_jsx_text` construct hooks in here).
+    /// `<`: an MDX tag, or autolink, then raw HTML.
     fn angle(&mut self) -> bool {
+        if self.constructs.mdx_jsx_text && self.no_error {
+            return self.tag();
+        }
         if self.constructs.autolink
             && let Some((end, email)) = autolink::scan(self.t, self.pos)
         {
