@@ -64,9 +64,9 @@ pub enum PN {
     WikiLink(Range<usize>),
     Liquid(Range<usize>),
     /// Braces included.
-    Expression(Range<usize>),
-    Tag(Box<jsx::Tag>),
-    DirectiveAttributes(Range<usize>),
+    MdxExpression(Range<usize>),
+    MdxJsxTag(Box<jsx::Tag>),
+    MdxDirectiveAttributes(Range<usize>),
     /// `len` marker characters each side: `**` / `__` is strong, `~` or `~~` strikethrough.
     Emph {
         marker: u8,
@@ -91,14 +91,14 @@ impl PN {
     fn range(&self) -> Range<usize> {
         match self {
             PN::SoftBreak(p) => *p..*p,
-            PN::Tag(tag) => tag.r.clone(),
+            PN::MdxJsxTag(tag) => tag.r.clone(),
             PN::Text(r)
             | PN::AutolinkLiteral(r)
             | PN::MathSpan(r)
             | PN::WikiLink(r)
             | PN::Liquid(r)
-            | PN::Expression(r)
-            | PN::DirectiveAttributes(r)
+            | PN::MdxExpression(r)
+            | PN::MdxDirectiveAttributes(r)
             | PN::HardBreak { r, .. }
             | PN::Code { r, .. }
             | PN::Html { r }

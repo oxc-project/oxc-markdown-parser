@@ -51,7 +51,7 @@ impl<'a> Cx<'_, 'a> {
         let mut out = Siblings::new(self.allocator, irs.len());
         for ir in irs {
             match ir {
-                Ir::Mdx { items, segments, .. } => self.mdx(items, &segments, &mut out),
+                Ir::MdxRun { items, segments, .. } => self.mdx(items, &segments, &mut out),
                 ir => out.push(self.block(ir)),
             }
         }
@@ -185,7 +185,7 @@ impl<'a> Cx<'_, 'a> {
                 Block::Liquid(ArenaBox::new_in(Liquid { pieces, span }, &self.allocator))
             }
             Ir::MdxEsm { span } => Block::MdxEsm(MdxEsm { span }),
-            Ir::Mdx { .. } => unreachable!("`blocks` takes it apart"),
+            Ir::MdxRun { .. } => unreachable!("`blocks` takes it apart"),
             Ir::ContainerDirective { opening, closing, children, span } => {
                 let children = self.blocks(children);
                 Block::ContainerDirective(ArenaBox::new_in(

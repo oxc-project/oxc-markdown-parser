@@ -105,7 +105,7 @@ pub enum Inline<'a> {
     Liquid(ArenaBox<'a, Liquid<'a>>),
     MdxExpression(ArenaBox<'a, MdxExpression<'a>>),
     /// `{…}` right after `:name` or `:name[…]` in MDX.
-    DirectiveAttributes(ArenaBox<'a, DirectiveAttributes<'a>>),
+    MdxDirectiveAttributes(ArenaBox<'a, MdxDirectiveAttributes<'a>>),
     MdxJsx(ArenaBox<'a, MdxJsxElement<'a, Inline<'a>>>),
 }
 
@@ -129,7 +129,7 @@ impl Inline<'_> {
             Inline::WikiLink(n) => n.span,
             Inline::Liquid(n) => n.span,
             Inline::MdxExpression(n) => n.span,
-            Inline::DirectiveAttributes(n) => n.span,
+            Inline::MdxDirectiveAttributes(n) => n.span,
             Inline::MdxJsx(n) => n.span,
         }
     }
@@ -570,7 +570,7 @@ pub struct MdxExpression<'a> {
 /// But some MDX pipelines read them, and none may see the attributes changed:
 /// they are neither JavaScript nor prose, print them verbatim.
 #[derive(Debug)]
-pub struct DirectiveAttributes<'a> {
+pub struct MdxDirectiveAttributes<'a> {
     /// Verbatim, braces included, one segment per line.
     pub pieces: ArenaVec<'a, Segment>,
     pub span: Span,

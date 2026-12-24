@@ -58,9 +58,9 @@ pub enum Start {
         len: u32,
     },
     /// A tag's `<` or an expression's `{` only: like liquid, the open site validates the full construct.
-    Mdx,
+    MdxJsxOrExpression,
     /// MDX's `import` and `export` statements.
-    Esm,
+    MdxEsm,
 }
 
 impl Start {
@@ -122,13 +122,13 @@ pub fn probe(
     if constructs.mdx_expression_flow && tail.starts_with('{')
         || constructs.mdx_jsx_flow && tail.starts_with('<')
     {
-        return Some(Start::Mdx);
+        return Some(Start::MdxJsxOrExpression);
     }
     if constructs.mdx_esm
         && can_be_esm
         && (tail.starts_with("import ") || tail.starts_with("export "))
     {
-        return Some(Start::Esm);
+        return Some(Start::MdxEsm);
     }
     if constructs.container_directive
         && let Some(len) = scan::directive_fence_open(tail)

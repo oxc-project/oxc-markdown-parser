@@ -43,7 +43,7 @@ pub enum LineStart {
     /// The caller has to know that the line starts at the document's left edge: in a container it is text.
     MdxEsm,
     /// An MDX tag or expression (more of them may follow), alone on the line or still open at its end.
-    Mdx,
+    MdxJsxOrExpression,
     FootnoteDefinition,
     ListItem,
     /// Only reported with `in_paragraph`
@@ -89,12 +89,12 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
                 LineStart::Liquid
             }
             Start::Directive { .. } => LineStart::DirectiveOpener,
-            Start::Mdx => match Run::default().line(constructs, tail, 0) {
-                RunStep::Done(_) | RunStep::More { .. } => LineStart::Mdx,
+            Start::MdxJsxOrExpression => match Run::default().line(constructs, tail, 0) {
+                RunStep::Done(_) | RunStep::More { .. } => LineStart::MdxJsxOrExpression,
                 // Text, or an error wherever it is
                 RunStep::Text | RunStep::Error(_) => return None,
             },
-            Start::Esm => LineStart::MdxEsm,
+            Start::MdxEsm => LineStart::MdxEsm,
             Start::FootnoteDef { .. } => LineStart::FootnoteDefinition,
             Start::ListItem { .. } => LineStart::ListItem,
             Start::TableDelimiter(_) => LineStart::TableDelimiterRow,
@@ -209,7 +209,7 @@ mod tests {
     fn mdx() {
         let mdx = |line| line_start(&Constructs::mdx(), line, true);
         for line in ["{a} ", "{a", "<A>", "  <A b='", "</A> {b}<C/>"] {
-            assert_eq!(mdx(line), Some(LineStart::Mdx), "{line}");
+            assert_eq!(mdx(line), Some(LineStart::MdxJsxOrExpression), "{line}");
         }
         assert_eq!(line_start(&Constructs::mdx(), "import a", false), Some(LineStart::MdxEsm));
         for line in ["import a", "{'}'} b", "<A>b", "< a", "<1"] {

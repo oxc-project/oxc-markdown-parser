@@ -130,7 +130,7 @@ impl<'s> Sig<'s> {
                     out.push_str(&raw[2..raw.len() - 2]);
                 }
                 Inline::MdxExpression(e) => out.push_str(&self.code(e)),
-                Inline::DirectiveAttributes(a) => {
+                Inline::MdxDirectiveAttributes(a) => {
                     out.push_str(strip_delims(&self.join(&a.pieces)));
                 }
                 Inline::MdxJsx(e) => self.alt(&e.children, out),
@@ -313,7 +313,7 @@ impl<'s> Sig<'s> {
                 let _ = write!(self.out, "expr{{{}}}", q(&self.code(e)));
             }
             // Without the directive constructs, an expression to the oracle too
-            Inline::DirectiveAttributes(a) => {
+            Inline::MdxDirectiveAttributes(a) => {
                 let value = self.join(&a.pieces);
                 let _ = write!(self.out, "expr{{{}}}", q(strip_delims(&value)));
             }

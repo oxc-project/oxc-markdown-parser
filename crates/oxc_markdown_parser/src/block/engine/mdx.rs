@@ -43,7 +43,7 @@ impl<'s> Engine<'s> {
             let error = match run.line(&self.constructs, line, base) {
                 RunStep::Done(end) => {
                     let span = Span::new(start, Span::at(seg.span.start, 0..end).end);
-                    let block = Ir::Mdx { items: run.items, segments, span };
+                    let block = Ir::MdxRun { items: run.items, segments, span };
                     return Some(Tag { block, last_line_end: line_end });
                 }
                 RunStep::Text => {

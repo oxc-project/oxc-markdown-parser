@@ -20,7 +20,7 @@ impl Tokenizer<'_, '_> {
             node.is_none_or(|node| matches!(node, PN::Text(_)) || node.range().end <= marker)
         });
         let (node, end) = if let Some((_, end)) = attributes {
-            (PN::DirectiveAttributes(start..end), end)
+            (PN::MdxDirectiveAttributes(start..end), end)
         } else {
             let mut lexer = Lexer::new();
             let close =
@@ -30,7 +30,7 @@ impl Tokenizer<'_, '_> {
                 self.pos += 1;
                 return;
             };
-            (PN::Expression(start..close + 1), close + 1)
+            (PN::MdxExpression(start..close + 1), close + 1)
         };
         self.flush_text(start);
         self.nodes.push(node);
@@ -54,7 +54,7 @@ impl Tokenizer<'_, '_> {
         match end {
             Some((Step::Done(len), base)) => {
                 self.flush_text(start);
-                self.nodes.push(PN::Tag(Box::new(scanner.finish())));
+                self.nodes.push(PN::MdxJsxTag(Box::new(scanner.finish())));
                 self.pos = base + len;
                 self.text_start = self.pos;
                 return true;

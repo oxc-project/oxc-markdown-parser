@@ -21,7 +21,7 @@ impl<'s> Engine<'s> {
         let start = cur.flow_start(&self.constructs);
         let row_at = match start.map(|c| (c, self.probe(c, false))) {
             Some((c, None)) => Some(c),
-            Some((c, Some(start @ (Start::Liquid | Start::Mdx)))) => {
+            Some((c, Some(start @ (Start::Liquid | Start::MdxJsxOrExpression)))) => {
                 if let Some(tag) = self.tag_scan(&start, c, content_end) {
                     self.open_tag(tag);
                     return true;
@@ -73,7 +73,7 @@ impl<'s> Engine<'s> {
         self.close_leaf_and_list();
         let line = Cursor::resume(self.source, header);
         let start = line.flow_start(&self.constructs).and_then(|c| self.probe(c, false));
-        if matches!(start, Some(Start::Esm)) {
+        if matches!(start, Some(Start::MdxEsm)) {
             // It goes on to a blank line at least, so it has the delimiter row
             self.open_esm(line, header.span.end);
             return true;

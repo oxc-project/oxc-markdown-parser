@@ -555,7 +555,7 @@ ours: `export {a}`, and a paragraph
 
 `:name{…}` and `::name{…}` are no construct of MDX: to it, the braces are an expression.
 Some pipelines add the directives, and formatting the braces as JavaScript would change them (`{a="b"}` to `{(a = "b")}`).
-So where they fit the grammar of a directive's attributes they are a `DirectiveAttributes` node, verbatim.
+So where they fit the grammar of a directive's attributes they are an `MdxDirectiveAttributes` node, verbatim.
 What is no JavaScript is then no error.
 The braces can also end before the expression does, and what is left of it is text, or an error where it has a `<` or a `{`.
 `decided by: a formatter must not change what a directive reads`

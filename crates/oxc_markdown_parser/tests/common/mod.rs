@@ -355,9 +355,9 @@ fn walk_inline(inline: &Inline<'_>, v: &mut impl Visitor) {
         Inline::MdxExpression(n) => {
             expression("MdxExpression", n, v);
         }
-        Inline::DirectiveAttributes(n) => {
-            let DirectiveAttributes { pieces, span } = &**n;
-            v.enter("DirectiveAttributes", *span, vec![Fact::Segments("pieces", pieces)]);
+        Inline::MdxDirectiveAttributes(n) => {
+            let MdxDirectiveAttributes { pieces, span } = &**n;
+            v.enter("MdxDirectiveAttributes", *span, vec![Fact::Segments("pieces", pieces)]);
         }
         Inline::MdxJsx(n) => {
             element(n, v);

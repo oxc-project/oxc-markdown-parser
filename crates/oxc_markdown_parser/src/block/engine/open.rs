@@ -84,14 +84,14 @@ impl<'s> Engine<'s> {
                 }
                 // Only a complete one interrupts a paragraph;
                 // a failed attempt leaves the line as paragraph text, whose inline phase may still find one.
-                Some(start @ (Start::Liquid | Start::Mdx)) => {
+                Some(start @ (Start::Liquid | Start::MdxJsxOrExpression)) => {
                     if let Some(tag) = self.tag_scan(&start, cur, content_end) {
                         self.open_tag(tag);
                     } else {
                         self.paragraph_text(if para_open { save } else { cur }, content_end, false);
                     }
                 }
-                Some(Start::Esm) => self.open_esm(cur, content_end),
+                Some(Start::MdxEsm) => self.open_esm(cur, content_end),
                 Some(Start::Html { kind }) => self.open_html(save, content_end, kind),
                 Some(Start::TableDelimiter(align)) => {
                     if !self.try_start_table(align, save.segment(content_end)) {
