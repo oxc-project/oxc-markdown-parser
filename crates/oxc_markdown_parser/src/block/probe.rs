@@ -153,7 +153,8 @@ pub fn probe(
     None
 }
 
-/// The paragraph-interrupt restriction on list items (micromark):
+/// The paragraph-interrupt restriction on list items
+/// (micromark's but for leading zeros, `DIVERGENCES.md`, "Ordered list marker with leading zeros after a paragraph"):
 /// an interrupting item must be non-empty and, if ordered, start at 1.
 pub(super) fn item_interrupts(m: &scan::ListMarkerScan, empty: bool) -> bool {
     !empty && (!m.ordered || m.starts_at_one)

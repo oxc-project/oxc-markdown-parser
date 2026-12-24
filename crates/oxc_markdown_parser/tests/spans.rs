@@ -231,16 +231,46 @@ const TOKENS: &[&str] = &[
     "\u{2E53}",
 ];
 
-#[test]
-fn token_soup() {
+/// What only MDX reads: any of [`TOKENS`] with a `<` or a `{` would fail nearly every input there.
+const MDX_TOKENS: &[&str] = &[
+    "{a}",
+    "\n{a}\n",
+    "{`}\n    é\n\tc`}",
+    "{\r\n\n   a\n}",
+    "\n> {a\n>\t+ b}\n",
+    "\n- {a\n\t+ b}\n",
+    "{}",
+    "}",
+    "<B/>",
+    "\n<A>\n",
+    "\n</A>\n",
+    "<A>x</A>",
+    "<é . b\n  c='&lt;\n\t漢' d={`\n   }`} {...e}\n/>",
+    "\n> <A\n>\tb='\n> c'>\n> x\n> </A>\n",
+    ":a[b]{c='}\n d'}",
+    "\nimport a from 'a'\n\n",
+    "\nexport const b = {\n\n  c: `\n\n# é`\n}\n",
+    "\n    # h\n",
+    "\n\t- a",
+];
+
+fn token_soups(options: ParserOptions, tokens: &[&str]) {
     let mut state = 0u32;
     for _ in 0..3000 {
         let len = 2 + (rng(&mut state) % 39) as usize;
         let mut source = String::new();
         for _ in 0..len {
-            source.push_str(TOKENS[(rng(&mut state) as usize) % TOKENS.len()]);
+            source.push_str(tokens[(rng(&mut state) as usize) % tokens.len()]);
         }
-        assert_invariants(&source, ParserOptions::markdown());
-        assert_invariants(&source, ParserOptions::mdx());
+        assert_invariants(&source, options);
     }
+}
+
+#[test]
+fn token_soup() {
+    token_soups(ParserOptions::markdown(), TOKENS);
+    token_soups(ParserOptions::mdx(), TOKENS);
+    let harmless = TOKENS.iter().filter(|token| !token.contains(['<', '{', '}']));
+    let tokens: Vec<_> = harmless.chain(MDX_TOKENS).copied().collect();
+    token_soups(ParserOptions::mdx(), &tokens);
 }
