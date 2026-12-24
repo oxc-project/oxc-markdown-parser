@@ -1,0 +1,10 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..43]
+  Paragraph [0..7]
+    Text [0..7] "text {a"
+  Paragraph [9..42]
+    Text [9..42] "{b} is text after the first error"
+blanks: [8..8]
+diagnostic: expected a `}` that closes this expression (in a container, each of its lines needs the prefix) at 5..6

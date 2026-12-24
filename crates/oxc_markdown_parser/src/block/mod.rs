@@ -18,5 +18,6 @@ mod refdef;
 mod scan;
 
 pub use build::build;
-pub use engine::Engine;
+pub use cursor::Cursor;
+pub use engine::{EXPRESSION_INDENT, Engine};
 pub use ir::IrSeg;

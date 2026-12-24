@@ -48,8 +48,11 @@ const TOKENS = [
 
 // Without indented code every construct starts, continues and closes at any depth:
 // each one that has a column limit in markdown, past it.
+// The tokens with braces would fail nearly every input: MDX gets expressions of its own.
 const MDX_TOKENS = [
-  ...TOKENS,
+  ...TOKENS.filter((token) => !/[{}]/.test(token)),
+  "{a}", "\n{a}\n", "\n{a} \n", "{'}'}", "{`}\n    b\n\tc`}", "{\n\n   a\n}", "\n> {a\n>    + b}\n", "{a\n", "\n+ b}", "{/* }\n */}",
+  "{a // }\n}", "{a / b}/", "{/}/.test(a)}", "{<b>it's {'}'}</b>}", "{<b c='}'>'</b>}", "{}", "\\{", "}", ":a{b}", "::a[b]{c=d}",
   "\n      ", "\n\t", "\n    - a", "\n     > ", "\n     1. ", "-      ", "1.\t\t",
   "\n    # h\n", "\n      ---\n", "\n    ===\n", "\n     ```\n", "\n     $$\n",
   "\n    :::a\n", "\n      :::\n", "\n    | a | b |\n", "\n      | - | - |\n", "\n    [^1]: n",
@@ -284,12 +287,13 @@ function main(): number {
   }
   const ours = rust.outputs;
   const theirs = signatureAll(corpus, DIALECT);
+  const rejected = theirs.filter((signature) => signature === null).length;
 
   // Classify each mismatch as it is found.
   const knownCases: Array<{ i: number; quirk: string }> = [];
   const unexplained: number[] = [];
   for (let i = 0; i < count; i++) {
-    if (ours[i] === theirs[i]) {
+    if (theirs[i] === null || ours[i] === theirs[i]) {
       continue;
     }
     const quirk = classify(corpus[i], ours[i], theirs[i]);
@@ -305,6 +309,9 @@ function main(): number {
       `${knownCases.length} known divergences, ` +
       `${unexplained.length} unexplained`,
   );
+  if (rejected > 0) {
+    console.log(`not compared, acorn rejects the JavaScript: ${rejected}`);
+  }
   // Keep the masked cases visible so the exemption can't silently grow.
   const counts = new Map<string, number>();
   for (const { quirk } of knownCases) {

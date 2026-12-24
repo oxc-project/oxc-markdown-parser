@@ -9,6 +9,7 @@ use std::cell::RefCell;
 use oxc_allocator::{Allocator, ArenaBox, ArenaVec};
 
 use crate::ast::*;
+use crate::diagnostic::Diagnostic;
 use crate::inline::RefMap;
 use crate::options::Constructs;
 use crate::pos::Span;
@@ -16,6 +17,8 @@ use crate::pos::Span;
 use super::ir::{Ir, IrItem};
 
 /// `blanks` is [`super::engine::BlankLines::loosening`], the list-tightness table.
+/// The inline phase adds to the block phase's `diagnostics`.
+#[expect(clippy::too_many_arguments)]
 pub fn build<'a>(
     allocator: &'a Allocator,
     source: &str,
@@ -24,9 +27,12 @@ pub fn build<'a>(
     span: Span,
     constructs: &Constructs,
     refs: &RefMap,
-) -> Root<'a> {
-    let cx = Cx { allocator, source, blanks, refs, constructs, scratch: RefCell::default() };
-    Root { children: cx.blocks(irs), span }
+    diagnostics: Vec<Diagnostic>,
+) -> (Root<'a>, Vec<Diagnostic>) {
+    let scratch = RefCell::new(crate::inline::Scratch::new(diagnostics));
+    let cx = Cx { allocator, source, blanks, refs, constructs, scratch };
+    let children = cx.blocks(irs);
+    (Root { children, span }, cx.scratch.into_inner().diagnostics)
 }
 
 struct Cx<'x, 'a> {
@@ -160,6 +166,13 @@ impl<'a> Cx<'_, 'a> {
             Ir::Liquid { pieces, span } => {
                 let pieces = ArenaVec::from_iter_in(pieces, &self.allocator);
                 Block::Liquid(ArenaBox::new_in(Liquid { pieces, span }, &self.allocator))
+            }
+            Ir::MdxExpression { pieces, span } => {
+                let pieces = ArenaVec::from_iter_in(pieces, &self.allocator);
+                Block::MdxExpression(ArenaBox::new_in(
+                    MdxExpression { pieces, span },
+                    &self.allocator,
+                ))
             }
             Ir::ContainerDirective { opening, closing, children, span } => {
                 let children = self.blocks(children);

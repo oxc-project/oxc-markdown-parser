@@ -100,6 +100,27 @@ pub(super) fn push_ast<'a>(
                 )),
             );
         }
+        PN::Expression(r) => {
+            let code = input.expression_pieces(r.start + 1..r.end - 1);
+            let pieces = ArenaVec::from_iter_in(code, &allocator);
+            push(
+                out,
+                Inline::MdxExpression(ArenaBox::new_in(
+                    MdxExpression { pieces, span: input.span(r) },
+                    &allocator,
+                )),
+            );
+        }
+        PN::DirectiveAttributes(r) => {
+            let pieces = input.pieces_in(r.clone(), allocator);
+            push(
+                out,
+                Inline::DirectiveAttributes(ArenaBox::new_in(
+                    DirectiveAttributes { pieces, span: input.span(r) },
+                    &allocator,
+                )),
+            );
+        }
         PN::Emph { marker, len, children, r } => {
             let mut inner = ArenaVec::new_in(&allocator);
             for child in children {

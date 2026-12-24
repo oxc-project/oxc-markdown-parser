@@ -49,7 +49,7 @@ pub enum Block<'a> {
     Liquid(ArenaBox<'a, Liquid<'a>>),
     ContainerDirective(ArenaBox<'a, ContainerDirective<'a>>),
     MdxEsm(MdxEsm),
-    MdxExpression(MdxExpression),
+    MdxExpression(ArenaBox<'a, MdxExpression<'a>>),
     MdxJsx(ArenaBox<'a, MdxJsxFlow<'a>>),
 }
 
@@ -103,7 +103,9 @@ pub enum Inline<'a> {
     WikiLink(WikiLink),
     /// `{% … %}` / `{{ … }}` inside text, kept verbatim.
     Liquid(ArenaBox<'a, Liquid<'a>>),
-    MdxExpression(MdxExpression),
+    MdxExpression(ArenaBox<'a, MdxExpression<'a>>),
+    /// `{…}` right after `:name` or `:name[…]` in MDX.
+    DirectiveAttributes(ArenaBox<'a, DirectiveAttributes<'a>>),
     MdxJsx(ArenaBox<'a, MdxJsxText<'a>>),
 }
 
@@ -127,6 +129,7 @@ impl Inline<'_> {
             Inline::WikiLink(n) => n.span,
             Inline::Liquid(n) => n.span,
             Inline::MdxExpression(n) => n.span,
+            Inline::DirectiveAttributes(n) => n.span,
             Inline::MdxJsx(n) => n.span,
         }
     }
@@ -547,10 +550,30 @@ pub struct MdxEsm {
     pub span: Span,
 }
 
-/// An MDX `{expr}`.
-/// Boundary only; the expression stays raw.
-#[derive(Clone, Copy, Debug)]
-pub struct MdxExpression {
+/// An MDX `{expr}`, a block of its own or in text.
+///
+/// Its end is a JavaScript lexer's reading, the code itself is not validated:
+/// a consumer must parse it as one expression with nothing after it (or as comments only),
+/// and when that fails, the boundary may be wrong too.
+#[derive(Debug)]
+pub struct MdxExpression<'a> {
+    /// The code between the braces as MDX hands it to JavaScript, one segment per line:
+    /// a continuation line has lost its container prefixes, and then up to 2 columns of indent
+    /// (inside a template literal too).
+    pub pieces: ArenaVec<'a, Segment>,
+    /// Braces included.
+    pub span: Span,
+}
+
+/// The `{…}` that would be a text or leaf directive's attributes (`:icon{name="star"}`, `::video[Title]{#id}`).
+///
+/// Directives of these forms are not a construct, their names and labels are text.
+/// But some MDX pipelines read them, and none may see the attributes changed:
+/// they are neither JavaScript nor prose, print them verbatim.
+#[derive(Debug)]
+pub struct DirectiveAttributes<'a> {
+    /// Verbatim, braces included, one segment per line.
+    pub pieces: ArenaVec<'a, Segment>,
     pub span: Span,
 }
 

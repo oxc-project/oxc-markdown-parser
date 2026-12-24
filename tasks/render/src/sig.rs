@@ -122,11 +122,12 @@ impl<'s> Sig<'s> {
                     let raw = self.slice(w.span);
                     out.push_str(&raw[2..raw.len() - 2]);
                 }
-                // No text content: a break, a footnote call, MDX
-                Inline::HardBreak(_)
-                | Inline::FootnoteReference(_)
-                | Inline::MdxExpression(_)
-                | Inline::MdxJsx(_) => {}
+                Inline::MdxExpression(e) => out.push_str(&self.join(&e.pieces)),
+                Inline::DirectiveAttributes(a) => {
+                    out.push_str(strip_delims(&self.join(&a.pieces)));
+                }
+                // No text content: a break, a footnote call, a JSX element
+                Inline::HardBreak(_) | Inline::FootnoteReference(_) | Inline::MdxJsx(_) => {}
             }
         }
     }
@@ -233,9 +234,10 @@ impl<'s> Sig<'s> {
                 self.out.push_str("dir");
                 self.blocks(&d.children);
             }
-            Block::MdxEsm(_) | Block::MdxExpression(_) | Block::MdxJsx(_) => {
-                self.out.push_str("mdx")
+            Block::MdxExpression(e) => {
+                let _ = write!(self.out, "expr{{{}}}", q(&self.join(&e.pieces)));
             }
+            Block::MdxEsm(_) | Block::MdxJsx(_) => self.out.push_str("mdx"),
         }
     }
 
@@ -289,7 +291,15 @@ impl<'s> Sig<'s> {
                 let value = self.join(&l.pieces);
                 let _ = write!(self.out, "liquid{{{}}}", q(&value));
             }
-            Inline::MdxExpression(_) | Inline::MdxJsx(_) => self.out.push_str("mdx"),
+            Inline::MdxExpression(e) => {
+                let _ = write!(self.out, "expr{{{}}}", q(&self.join(&e.pieces)));
+            }
+            // Without the directive constructs, an expression to the oracle too
+            Inline::DirectiveAttributes(a) => {
+                let value = self.join(&a.pieces);
+                let _ = write!(self.out, "expr{{{}}}", q(strip_delims(&value)));
+            }
+            Inline::MdxJsx(_) => self.out.push_str("mdx"),
         }
     }
 

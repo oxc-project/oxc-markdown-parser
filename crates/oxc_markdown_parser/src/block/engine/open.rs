@@ -41,7 +41,7 @@ impl<'s> Engine<'s> {
             };
             cur = flow;
 
-            match self.probe(cur.tail(), para_open) {
+            match self.probe(cur, para_open) {
                 Some(Start::Quote) => {
                     self.open_quote(&mut cur);
                     continue;
@@ -81,22 +81,13 @@ impl<'s> Engine<'s> {
                 Some(Start::Directive { len }) => {
                     self.open_directive(cur, indent, content_end, len);
                 }
-                Some(Start::Liquid) => {
-                    // The whole construct must succeed to interrupt a paragraph;
-                    // a failed attempt leaves the line as paragraph text,
-                    // whose inline phase may still find a liquid text tag.
-                    match self.liquid_scan(cur, content_end) {
-                        Some(liquid) => {
-                            self.close_leaf();
-                            self.open_liquid(liquid);
-                        }
-                        None => {
-                            self.paragraph_text(
-                                if para_open { save } else { cur },
-                                content_end,
-                                false,
-                            );
-                        }
+                // Only a complete one interrupts a paragraph;
+                // a failed attempt leaves the line as paragraph text, whose inline phase may still find one.
+                Some(start @ (Start::Liquid | Start::Expression)) => {
+                    if let Some(tag) = self.tag_scan(&start, cur, content_end) {
+                        self.open_tag(tag);
+                    } else {
+                        self.paragraph_text(if para_open { save } else { cur }, content_end, false);
                     }
                 }
                 Some(Start::Html { kind }) => self.open_html(save, content_end, kind),

@@ -1,6 +1,7 @@
 //! The extension text constructs that resolve immediately, like code spans:
-//! math (`$`), wiki links (`[[…]]`) and liquid (`{% %}` / `{{ }}`).
+//! math (`$`), wiki links (`[[…]]`), liquid (`{% %}` / `{{ }}`) and MDX expressions (`{ }`).
 
+use crate::diagnostic::DiagnosticKind;
 use crate::syntax;
 
 use super::{PN, Tokenizer, matching_run};
@@ -90,5 +91,31 @@ impl Tokenizer<'_, '_> {
         self.pos = end;
         self.text_start = self.pos;
         true
+    }
+
+    /// `{ … }` in MDX, over as many lines as the JavaScript in it takes (lazy ones too);
+    /// unclosed, it is an error. A directive's attributes are none.
+    pub(super) fn expression(&mut self) {
+        let start = self.pos;
+        let attributes = syntax::directive::attributes(self.t, start).filter(|&(marker, _)| {
+            // The directive's marker must be text, not in a code span or the like
+            let node = self.nodes.iter().rev().find(|node| node.start() <= marker);
+            node.is_none_or(|node| matches!(node, PN::Text(_)) || node.range().end <= marker)
+        });
+        let (node, end) = if let Some((_, end)) = attributes {
+            (PN::DirectiveAttributes(start..end), end)
+        } else {
+            let Some(close) = syntax::js::expression_end(self.t, start + 1) else {
+                self.error = Some((DiagnosticKind::UnclosedExpression, start..start + 1));
+                self.no_error = false;
+                self.pos += 1;
+                return;
+            };
+            (PN::Expression(start..close + 1), close + 1)
+        };
+        self.flush_text(start);
+        self.nodes.push(node);
+        self.pos = end;
+        self.text_start = end;
     }
 }

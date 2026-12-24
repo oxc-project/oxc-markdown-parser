@@ -1,0 +1,10 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..10]
+  Blockquote [0..9]
+    Paragraph [2..9] lazy=[[7..9] "b}"]
+      Text [2..6] "{a +"
+      SoftBreak [7..7]
+      Text [7..9] "b}"
+diagnostic: expected a `}` that closes this expression (in a container, each of its lines needs the prefix) at 2..3

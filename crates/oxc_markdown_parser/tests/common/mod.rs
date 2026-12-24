@@ -178,7 +178,10 @@ fn walk_block(block: &Block<'_>, v: &mut impl Visitor) {
             walk_blocks(children, v);
         }
         Block::MdxEsm(MdxEsm { span }) => v.enter("MdxEsm", *span, vec![]),
-        Block::MdxExpression(MdxExpression { span }) => v.enter("MdxExpression", *span, vec![]),
+        Block::MdxExpression(n) => {
+            let MdxExpression { pieces, span } = &**n;
+            v.enter("MdxExpression", *span, vec![Fact::Segments("pieces", pieces)]);
+        }
         Block::MdxJsx(n) => {
             let MdxJsxFlow { opening, closing, children, span } = &**n;
             let mut facts = vec![Fact::Span("opening", *opening)];
@@ -291,7 +294,14 @@ fn walk_inline(inline: &Inline<'_>, v: &mut impl Visitor) {
             let Liquid { pieces, span } = &**n;
             v.enter("Liquid", *span, vec![Fact::Segments("pieces", pieces)]);
         }
-        Inline::MdxExpression(MdxExpression { span }) => v.enter("MdxExpression", *span, vec![]),
+        Inline::MdxExpression(n) => {
+            let MdxExpression { pieces, span } = &**n;
+            v.enter("MdxExpression", *span, vec![Fact::Segments("pieces", pieces)]);
+        }
+        Inline::DirectiveAttributes(n) => {
+            let DirectiveAttributes { pieces, span } = &**n;
+            v.enter("DirectiveAttributes", *span, vec![Fact::Segments("pieces", pieces)]);
+        }
         Inline::MdxJsx(n) => {
             let MdxJsxText { opening, closing, children, span } = &**n;
             let mut facts = vec![Fact::Span("opening", *opening)];

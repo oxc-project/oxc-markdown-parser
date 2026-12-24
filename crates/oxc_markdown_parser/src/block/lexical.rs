@@ -38,6 +38,8 @@ pub enum LineStart {
     DirectiveOpener,
     /// A bare `:::` run: closes an open directive, inert otherwise.
     DirectiveCloser,
+    /// An MDX expression, alone on the line or still open at its end.
+    MdxExpression,
     FootnoteDefinition,
     ListItem,
     /// Only reported with `in_paragraph`
@@ -81,6 +83,15 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
                 LineStart::Liquid
             }
             Start::Directive { .. } => LineStart::DirectiveOpener,
+            Start::Expression => {
+                // Text when something follows its `}`; an unclosed one may still close on a later line
+                if let Some(close) = syntax::js::Lexer::new().line(&tail[1..])
+                    && !scan::is_blank(&tail[close + 2..])
+                {
+                    return None;
+                }
+                LineStart::MdxExpression
+            }
             Start::FootnoteDef { .. } => LineStart::FootnoteDefinition,
             Start::ListItem { .. } => LineStart::ListItem,
             Start::TableDelimiter(_) => LineStart::TableDelimiterRow,
@@ -189,6 +200,14 @@ mod tests {
         assert_eq!(line_start(&mdx, "\t\t- list", false), Some(LineStart::ListItem));
         assert_eq!(line_start(&mdx, "      ---", true), Some(LineStart::SetextUnderline));
         assert!(table_delimiter_activates(&mdx, "    | a | b |", "      | - | - |"));
+    }
+
+    #[test]
+    fn mdx_expression() {
+        let mdx = |line| line_start(&Constructs::mdx(), line, true);
+        assert_eq!(mdx("{a} "), Some(LineStart::MdxExpression));
+        assert_eq!(mdx("{a"), Some(LineStart::MdxExpression));
+        assert_eq!(mdx("{'}'} b"), None);
     }
 
     /// The rows below the probe table carry their own construct gates

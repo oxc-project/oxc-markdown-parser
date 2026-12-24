@@ -28,6 +28,7 @@ use oxc_allocator::{Allocator, ArenaVec};
 
 use crate::ast::*;
 use crate::block::IrSeg;
+use crate::diagnostic::{Diagnostic, DiagnosticKind};
 use crate::options::Constructs;
 use crate::syntax;
 use emphasis::{Delim, Formed};
@@ -61,6 +62,9 @@ pub enum PN {
     MathSpan(Range<usize>),
     WikiLink(Range<usize>),
     Liquid(Range<usize>),
+    /// Braces included.
+    Expression(Range<usize>),
+    DirectiveAttributes(Range<usize>),
     /// `len` marker characters each side: `**` / `__` is strong, `~` or `~~` strikethrough.
     Emph {
         marker: u8,
@@ -79,20 +83,26 @@ pub enum PN {
 
 impl PN {
     fn start(&self) -> usize {
+        self.range().start
+    }
+
+    fn range(&self) -> Range<usize> {
         match self {
-            PN::SoftBreak(p) => *p,
+            PN::SoftBreak(p) => *p..*p,
             PN::Text(r)
             | PN::AutolinkLiteral(r)
             | PN::MathSpan(r)
             | PN::WikiLink(r)
             | PN::Liquid(r)
+            | PN::Expression(r)
+            | PN::DirectiveAttributes(r)
             | PN::HardBreak { r, .. }
             | PN::Code { r, .. }
             | PN::Html { r }
             | PN::Autolink { r, .. }
             | PN::FootnoteRef { r, .. }
             | PN::Emph { r, .. }
-            | PN::Link { r, .. } => r.start,
+            | PN::Link { r, .. } => r.clone(),
         }
     }
 }
@@ -102,11 +112,17 @@ pub enum PLinkKind {
     Reference { kind: ReferenceKind, label: Range<usize> },
 }
 
-/// Per-leaf buffers, cleared and reused across a document's leaves.
-#[derive(Default)]
+/// Per-leaf buffers, cleared and reused across a document's leaves, and what accumulates over them.
 pub struct Scratch {
     input: input::Buffers,
     nodes: Vec<PN>,
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Scratch {
+    pub fn new(diagnostics: Vec<Diagnostic>) -> Self {
+        Self { input: input::Buffers::default(), nodes: Vec::new(), diagnostics }
+    }
 }
 
 pub fn inlines<'a>(
@@ -136,6 +152,8 @@ pub fn inlines<'a>(
         wiki_dead: 0,
         email_start: 0,
         at_cursor: 0,
+        no_error: scratch.diagnostics.is_empty(),
+        error: None,
     };
     tk.next_email_start();
     tk.run();
@@ -143,6 +161,9 @@ pub fn inlines<'a>(
     emphasis::build(tk.nodes.drain(..), &mut tk.formed, |pn| {
         lower::push_ast(allocator, &input, pn, &mut out);
     });
+    if let Some((kind, r)) = tk.error {
+        scratch.diagnostics.push(Diagnostic::new(kind, input.span(r)));
+    }
     scratch.nodes = tk.nodes;
     out
 }
@@ -174,6 +195,10 @@ pub struct Tokenizer<'i, 'r> {
     email_start: usize,
     /// Where the search for the next `@` resumes.
     at_cursor: usize,
+    /// The document has no MDX syntax error so far; after one, MDX constructs are text
+    /// (see `Engine::expression_scan`).
+    no_error: bool,
+    error: Option<(DiagnosticKind, Range<usize>)>,
 }
 
 /// Bytes an arm of [`Tokenizer::run`] may act on:
@@ -228,6 +253,7 @@ impl Tokenizer<'_, '_> {
                 b'`' => self.backticks(),
                 b'$' if self.constructs.math_text => self.math_span(),
                 b'{' if self.try_liquid() => {}
+                b'{' if self.constructs.mdx_expression_text && self.no_error => self.expression(),
                 b'<' => {
                     let handled = self.angle();
                     if !handled {

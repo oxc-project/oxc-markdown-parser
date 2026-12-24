@@ -57,17 +57,23 @@ pub enum Start {
     Directive {
         len: u32,
     },
+    /// Only the `{`: like liquid, the open site validates the full construct.
+    Expression,
 }
 
 impl Start {
-    /// micromark's `document` constructs, which interrupt a non-`concrete` flow attempt (liquid)
-    /// mid-construct: blockquote, a list item under the paragraph-interrupt restrictions,
-    /// and a GFM footnote definition. Directives are flow constructs and don't count.
+    /// micromark's `document` constructs: a blockquote, a list item, a GFM footnote definition.
+    /// Directives are flow constructs and don't count.
     pub(super) fn is_container(&self) -> bool {
+        matches!(self, Start::Quote | Start::ListItem { .. } | Start::FootnoteDef { .. })
+    }
+
+    /// The containers that interrupt a non-`concrete` flow attempt (liquid) mid-construct:
+    /// a list item only under the paragraph-interrupt restrictions.
+    pub(super) fn is_interrupting_container(&self) -> bool {
         match self {
-            Start::Quote | Start::FootnoteDef { .. } => true,
             Start::ListItem { m, empty } => item_interrupts(m, *empty),
-            _ => false,
+            _ => self.is_container(),
         }
     }
 }
@@ -104,6 +110,9 @@ pub fn probe(constructs: &Constructs, tail: &str, para_open: bool) -> Option<Sta
     }
     if constructs.liquid && syntax::liquid::open(tail).is_some() {
         return Some(Start::Liquid);
+    }
+    if constructs.mdx_expression_flow && tail.starts_with('{') {
+        return Some(Start::Expression);
     }
     if constructs.container_directive
         && let Some(len) = scan::directive_fence_open(tail)

@@ -78,6 +78,10 @@ pub enum Ir {
         pieces: Vec<Segment>,
         span: Span,
     },
+    MdxExpression {
+        pieces: Vec<Segment>,
+        span: Span,
+    },
     ContainerDirective {
         opening: Span,
         closing: Option<Span>,
@@ -113,6 +117,7 @@ impl Ir {
             | Ir::FootnoteDefinition { span, .. }
             | Ir::MathBlock { span, .. }
             | Ir::Liquid { span, .. }
+            | Ir::MdxExpression { span, .. }
             | Ir::ContainerDirective { span, .. } => *span,
         }
     }

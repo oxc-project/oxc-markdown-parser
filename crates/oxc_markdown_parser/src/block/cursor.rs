@@ -34,6 +34,22 @@ impl<'s> Cursor<'s> {
         }
     }
 
+    /// Back at the start of `segment`, part of a line of `source`.
+    pub fn resume(source: &'s str, segment: Segment) -> Self {
+        let at = segment.span.start as usize;
+        let start = source[..at].rfind(['\n', '\r']).map_or(0, |p| p + 1);
+        let mut col = 0;
+        for c in source[start..at].chars() {
+            col += if c == '\t' { 4 - col % 4 } else { 1 };
+        }
+        #[expect(clippy::cast_possible_truncation)] // sources are bounded to u32
+        let mut cur = Self::new(&source[start..segment.span.end as usize], start as u32);
+        cur.pos = at - start;
+        cur.col = col - usize::from(segment.padding);
+        cur.partial = segment.padding;
+        cur
+    }
+
     pub fn is_blank(&self) -> bool {
         self.pos >= self.trimmed
     }

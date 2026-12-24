@@ -1,0 +1,99 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..327]
+  MdxExpression [0..3]
+    pieces[0] [1..2] "a"
+  MdxExpression [5..57]
+    pieces[0] [6..6] ""
+    pieces[1] [9..20] "`template }"
+    pieces[2] [23..34] "  with ${b}"
+    pieces[3] [35..35] ""
+    pieces[4] [36..55] "after a blank line`"
+    pieces[5] [56..56] ""
+  Blockquote [59..126]
+    MdxExpression [61..76]
+      pieces[0] [62..69] "/* } */"
+      pieces[1] [74..75] "c"
+    Paragraph [81..126] lazy=[[112..121] "lazy {f +", [122..126] "  g}"]
+      Text [81..86] "text "
+      MdxExpression [86..101]
+        pieces[0] [87..91] "d ||"
+        pieces[1] [96..100] "   e"
+      Text [101..106] " and "
+      MdxExpression [106..111]
+        pieces[0] [107..110] "'}'"
+      SoftBreak [112..112]
+      Text [112..117] "lazy "
+      MdxExpression [117..126]
+        pieces[0] [118..121] "f +"
+        pieces[1] [124..125] "g"
+  List [128..154] marker=bullet '-' tight=true
+    ListItem [128..154] marker=[128..129] "-" padding=1 spread=false
+      MdxExpression [130..154]
+        pieces[0] [131..133] "h("
+        pieces[1] [138..139] "`"
+        pieces[2] [141..146] "  tab"
+        pieces[3] [151..153] "`)"
+  Paragraph [156..160]
+    Text [156..160] "para"
+  MdxExpression [161..164]
+    pieces[0] [162..163] "i"
+  Paragraph [165..184]
+    Text [165..170] "para "
+    MdxExpression [170..173]
+      pieces[0] [171..172] "j"
+    Text [173..174] " "
+    MdxExpression [174..177]
+      pieces[0] [175..176] "k"
+    SoftBreak [178..178]
+    MdxExpression [178..181]
+      pieces[0] [179..180] "l"
+    MdxExpression [181..184]
+      pieces[0] [182..183] "m"
+  Table [186..236] align=[None, None]
+    TableRow [186..200]
+      TableCell [188..191]
+        MdxExpression [188..191]
+          pieces[0] [189..190] "n"
+      TableCell [194..198]
+        Text [194..198] "\\{o}"
+    TableRow [218..236]
+      TableCell [220..223]
+        Text [220..223] "p }"
+      TableCell [226..234]
+        Text [226..234] "&#123;q}"
+  MdxExpression [237..240]
+    pieces[0] [238..239] "r"
+  MdxExpression [242..244]
+    pieces[0] [243..243] ""
+  ContainerDirective [246..265] opening=[246..253] ":::note" closing=[262..265] ":::"
+    MdxExpression [254..261]
+      pieces[0] [255..256] "s"
+      pieces[1] [257..260] "+ t"
+  Paragraph [267..303]
+    Link [267..278] kind=inline dest=[273..277] "/{v}" angle=false
+      MdxExpression [268..271]
+        pieces[0] [269..270] "u"
+    Text [278..279] " "
+    CodeSpan [279..284]
+      pieces[0] [280..283] "{w}"
+    Text [284..285] " "
+    MathSpan [285..292]
+      pieces[0] [285..292] "$x_{y}$"
+    Text [292..296] " <b>"
+    MdxExpression [296..299]
+      pieces[0] [297..298] "z"
+    Text [299..303] "</b>"
+  Paragraph [305..314]
+    MdxExpression [305..312]
+      pieces[0] [306..307] "a"
+      pieces[1] [308..311] "- b"
+    Text [312..314] " c"
+  Blockquote [316..326]
+    Paragraph [318..326]
+      Text [318..320] "x "
+      MdxExpression [320..326]
+        pieces[0] [321..321] ""
+        pieces[1] [324..325] "y"
+blanks: [4..4] [58..58] [78..78] [127..127] [155..155] [185..185] [241..241] [245..245] [266..266] [304..304] [315..315]

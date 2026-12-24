@@ -59,7 +59,7 @@ Two phases, three steps:
 
 1. Block phase (`src/block/engine/`): cmark-style container-stack line loop.
    `mod.rs` sequences the per-line steps, `open.rs` / `close.rs` open and close blocks, `state.rs` holds the enums;
-   `table.rs` and `liquid.rs` are the extension constructs with their own continuation rules.
+   `table.rs`, `liquid.rs` and `expression.rs` (MDX) are the extension constructs with their own continuation rules.
    `src/block/probe.rs` is the single table of block starts (priority-ordered, construct-gated); every "what does this line open" question goes through it,
    `src/block/lexical.rs` included (the public facade for formatters).
    A new block construct is one `Start` variant, one probe row, one opener, one scanner in `src/block/scan/`.
@@ -78,6 +78,8 @@ Shared grammar lives once, in `src/syntax/`:
 - `unicode.rs`: whitespace / punctuation classes (flanking, directive names)
 - `decode.rs` (+ `entities.rs`): escapes + entities, public
 - `label.rs`: label normalization, public
+- `js.rs`: the JavaScript lexer that finds where an MDX expression ends, a line at a time
+- `directive.rs`: the `{…}` MDX must not read as an expression, a text or leaf directive's attributes
 
 ## Invariants
 
@@ -116,6 +118,7 @@ First run: `npm i` in `tasks/differential`; `just conformance` fetches its suite
   Outside the signature, so not under test:
   a directive fence's `[label]` (a paragraph child to mdast, part of our verbatim fence line),
   and the line after a task-list checkbox with nothing else on it (mdast keeps all but one character of that whitespace as text; our paragraph starts at the content, so a soft break there is ours alone).
+  JavaScript that acorn rejects is not compared: our parser does not validate it (the formatter does, and must fail the file).
   It exempts mismatches by input shape (`QUIRKS` in `run.ts`, one per `DIVERGENCES.md` section).
 - The MDX oracle is `@mdx-js/mdx` v3's grammar, not Prettier's (its stable MDX is v1), over the extensions `Constructs::mdx` keeps.
 - The markdown oracle mirrors Prettier's parser composition (`mdast.mjs`);
