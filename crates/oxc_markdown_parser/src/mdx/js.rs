@@ -138,6 +138,8 @@ enum Last {
     Async {
         statement: bool,
     },
+    /// `return`, `break`, …: a line break ends its statement.
+    LineBound,
     Other,
 }
 
@@ -172,6 +174,7 @@ impl Lexer {
     /// Reads one line (without its line ending),
     /// up to the `}` that ends the expression if it is there: its position.
     pub fn line(&mut self, line: &str) -> Option<usize> {
+        self.line_break();
         let bytes = line.as_bytes();
         let mut i = 0;
         while i < bytes.len() {
@@ -215,6 +218,13 @@ impl Lexer {
             self.stack.pop();
         }
         None
+    }
+
+    fn line_break(&mut self) {
+        if self.last == Last::LineBound {
+            self.next = Next::Statement;
+            self.last = Last::Other;
+        }
     }
 
     fn comment(&mut self, bytes: &[u8], i: usize) -> usize {
@@ -263,6 +273,9 @@ impl Lexer {
         }
         let (len, word) = word_or_space(&line[i..]);
         if len > 0 && !word {
+            if self.last == Last::LineBound && line[i..i + len].contains(LINE_SEPARATORS) {
+                self.line_break();
+            }
             return i + len;
         }
         let last = std::mem::replace(&mut self.last, Last::Other);
@@ -442,14 +455,21 @@ impl Lexer {
                 self.last = Last::Class;
             }
             b"async" => self.last = Last::Async { statement },
-            b"in" | b"instanceof" | b"typeof" | b"void" | b"delete" | b"new" | b"return"
-            | b"throw" | b"extends" | b"await" | b"yield" => {
+            b"in" | b"instanceof" | b"typeof" | b"void" | b"delete" | b"new" | b"throw"
+            | b"extends" | b"await" => {
                 self.next = Next::Operand;
             }
+            b"return" | b"yield" => {
+                self.next = Next::Operand;
+                self.last = Last::LineBound;
+            }
+            b"break" | b"continue" | b"debugger" => self.last = Last::LineBound,
             // Only between a `for`'s binding and its iterable; elsewhere it names a variable
             b"of" if !operand && self.stack.last() == Some(&Open::Head) => {
                 self.next = Next::Operand;
             }
+            // The label of a `break` or `continue`
+            _ if last == Last::LineBound && !operand => self.last = Last::LineBound,
             _ if statement => self.last = Last::Label,
             _ => {}
         }
@@ -532,9 +552,12 @@ fn string_end(bytes: &[u8], mut i: usize, quote: u8) -> (usize, bool) {
     (bytes.len(), false)
 }
 
-/// Where the `//` comment at `i` ends: U+2028 and U+2029 end a line for JavaScript, not for markdown.
+/// They end a line for JavaScript, not for markdown.
+const LINE_SEPARATORS: [char; 2] = ['\u{2028}', '\u{2029}'];
+
+/// Where the `//` comment at `i` ends.
 fn line_comment_end(line: &str, i: usize) -> usize {
-    line[i..].find(['\u{2028}', '\u{2029}']).map_or(line.len(), |at| i + at)
+    line[i..].find(LINE_SEPARATORS).map_or(line.len(), |at| i + at)
 }
 
 /// Where the regular expression at `i` ends, its flags included;
@@ -638,6 +661,15 @@ mod tests {
             "() => { try {} catch {} /}/.test(b) }¦}",
             "() => { for (;;) {} /}/.test(b) }¦}",
             "() => { return {} / b }¦}/ }",
+            "() => { return\n{} /}/.test(b) }¦}",
+            "() => { return // a\n/}/.test(b) }¦}",
+            "function*() { yield\n{} /}/.test(b) }¦}",
+            "() => { debugger\n/}/.test(b) }¦}",
+            "() => { for (;;) { break\n/}/.test(b) } }¦}",
+            "() => { a: for (;;) { break a\n/}/.test(b) } }¦}",
+            "() => { return a\n/ b }¦}/ }",
+            "() => { debugger\u{2028}/}/.test(b) }¦}",
+            "{return: 1,\nbreak: {} / b, continue\n: {} / b}¦}/ }",
             "() => { a = {} / b }¦}/ }",
             "() => { a ? b : {} / c }¦}/ }",
             "() => { a = async function() {} / b }¦}/ }",
