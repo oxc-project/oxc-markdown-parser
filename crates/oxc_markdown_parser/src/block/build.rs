@@ -185,6 +185,7 @@ impl<'a> Cx<'_, 'a> {
                 let pieces = ArenaVec::from_iter_in(pieces, &self.allocator);
                 Block::Liquid(ArenaBox::new_in(Liquid { pieces, span }, &self.allocator))
             }
+            Ir::MdxEsm { span } => Block::MdxEsm(MdxEsm { span }),
             Ir::Mdx { .. } => unreachable!("`blocks` takes it apart"),
             Ir::ContainerDirective { opening, closing, children, span } => {
                 let children = self.blocks(children);

@@ -39,6 +39,9 @@ pub enum LineStart {
     DirectiveOpener,
     /// A bare `:::` run: closes an open directive, inert otherwise.
     DirectiveCloser,
+    /// MDX `import` or `export` statements, only reported outside a paragraph.
+    /// The caller has to know that the line starts at the document's left edge: in a container it is text.
+    MdxEsm,
     /// An MDX tag or expression (more of them may follow), alone on the line or still open at its end.
     Mdx,
     FootnoteDefinition,
@@ -63,7 +66,9 @@ pub fn ordered_number(marker: &str) -> Option<u32> {
 /// Leading indent is handled here: with `code_indented`, 4+ columns of indent is indented code (never a block start).
 pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Option<LineStart> {
     let tail = flow_tail(constructs, line)?;
-    if let Some(start) = probe(constructs, tail, in_paragraph) {
+    if let Some(start) =
+        probe(constructs, tail, in_paragraph, !in_paragraph && tail.len() == line.len())
+    {
         return Some(match start {
             Start::Quote => LineStart::Blockquote,
             Start::Setext(_) => LineStart::SetextUnderline,
@@ -89,6 +94,7 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
                 // Text, or an error wherever it is
                 RunStep::Text | RunStep::Error(_) => return None,
             },
+            Start::Esm => LineStart::MdxEsm,
             Start::FootnoteDef { .. } => LineStart::FootnoteDefinition,
             Start::ListItem { .. } => LineStart::ListItem,
             Start::TableDelimiter(_) => LineStart::TableDelimiterRow,
@@ -114,7 +120,7 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
 pub fn table_delimiter_activates(constructs: &Constructs, header: &str, row: &str) -> bool {
     flow_tail(constructs, header).is_some()
         && matches!(
-            flow_tail(constructs, row).and_then(|tail| probe(constructs, tail, true)),
+            flow_tail(constructs, row).and_then(|tail| probe(constructs, tail, true, false)),
             Some(Start::TableDelimiter(align)) if scan::table_row_cells(header).len() == align.len()
         )
 }
@@ -205,7 +211,8 @@ mod tests {
         for line in ["{a} ", "{a", "<A>", "  <A b='", "</A> {b}<C/>"] {
             assert_eq!(mdx(line), Some(LineStart::Mdx), "{line}");
         }
-        for line in ["{'}'} b", "<A>b", "< a", "<1"] {
+        assert_eq!(line_start(&Constructs::mdx(), "import a", false), Some(LineStart::MdxEsm));
+        for line in ["import a", "{'}'} b", "<A>b", "< a", "<1"] {
             assert_eq!(mdx(line), None, "{line}");
         }
     }

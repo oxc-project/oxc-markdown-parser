@@ -1,6 +1,6 @@
 # oxc-markdown-parser
 
-`oxc-markdown-parser` parses CommonMark + GFM (and eventually MDX v3) into a span-faithful, style-preserving typed AST, designed for building formatters.
+`oxc-markdown-parser` parses CommonMark + GFM and MDX v3 into a span-faithful, style-preserving typed AST, designed for building formatters.
 Prettier's extensions (math, liquid, wiki links) and `:::` container directives are enabled by default.
 
 How it parses, and why, is in [AGENTS.md](https://github.com/oxc-project/oxc-markdown-parser/blob/main/AGENTS.md).

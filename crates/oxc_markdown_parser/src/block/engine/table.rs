@@ -4,7 +4,7 @@
 use crate::ast::TableAlign;
 use crate::block::cursor::Cursor;
 use crate::block::ir::IrRow;
-use crate::block::probe::{Start, probe};
+use crate::block::probe::Start;
 use crate::block::scan;
 use crate::pos::{Segment, Span};
 
@@ -50,8 +50,9 @@ impl<'s> Engine<'s> {
     /// micromark then retries the flow constructs on the stolen line (the paragraph is gone),
     /// and `htmlFlow` outranks the table: a type 7 HTML start (paragraph text only because type 7 can't interrupt)
     /// opens an HTML block holding the delimiter row as its second line.
-    /// Type 7 is the only construct that can flip this way
-    /// (1–6 would have interrupted; setext and the delimiter row itself can't be a header).
+    /// So does MDX's ESM, which can't interrupt either.
+    /// No other construct can flip this way
+    /// (HTML 1–6 would have interrupted; setext and the delimiter row itself can't be a header).
     /// `row` is the delimiter row's line (indent included).
     pub(super) fn try_start_table(&mut self, align: Vec<TableAlign>, row: Segment) -> bool {
         let Some(Leaf::Paragraph { segments, last_deep }) = &self.leaf else { return false };
@@ -65,15 +66,19 @@ impl<'s> Engine<'s> {
         if cells.len() != align.len() {
             return false;
         }
-        // Not deep, so the indent is exactly the leading spaces/tabs
-        let tail = header.span.slice(self.source).trim_start_matches([' ', '\t']);
-        let html7 = matches!(probe(&self.constructs, tail, false), Some(Start::Html { kind: 7 }));
         if let Some(Leaf::Paragraph { segments, .. }) = &mut self.leaf {
             segments.pop();
         }
         // close_leaf drops an emptied paragraph on its own
         self.close_leaf_and_list();
-        self.leaf = Some(if html7 {
+        let line = Cursor::resume(self.source, header);
+        let start = line.flow_start(&self.constructs).and_then(|c| self.probe(c, false));
+        if matches!(start, Some(Start::Esm)) {
+            // It goes on to a blank line at least, so it has the delimiter row
+            self.open_esm(line, header.span.end);
+            return true;
+        }
+        self.leaf = Some(if matches!(start, Some(Start::Html { kind: 7 })) {
             Leaf::Html {
                 kind: 7,
                 lines: vec![header, row],

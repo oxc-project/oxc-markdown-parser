@@ -79,6 +79,9 @@ pub enum Ir {
         pieces: Vec<Segment>,
         span: Span,
     },
+    MdxEsm {
+        span: Span,
+    },
     /// Tags and expressions, in positions of `segments` joined.
     Mdx {
         items: Vec<Item>,
@@ -120,6 +123,7 @@ impl Ir {
             | Ir::FootnoteDefinition { span, .. }
             | Ir::MathBlock { span, .. }
             | Ir::Liquid { span, .. }
+            | Ir::MdxEsm { span }
             | Ir::Mdx { span, .. }
             | Ir::ContainerDirective { span, .. } => *span,
         }

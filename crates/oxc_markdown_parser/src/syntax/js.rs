@@ -1,4 +1,4 @@
-//! The JavaScript lexer that finds where an MDX expression ends, without parsing it.
+//! The JavaScript lexer that finds where an MDX expression or ESM block ends, without parsing it.
 //!
 //! It reads a line at a time and carries its state over:
 //! the logical lines of a construct are not contiguous in the source (container prefixes),
@@ -9,7 +9,7 @@
 //! which after a `}` depends on what the braces were: a statement's block, a function's body, an object.
 //! It accepts code that is not JavaScript; the consumer's parser rejects that.
 //!
-//! What it cannot tell without the grammar is in `DIVERGENCES.md`, "Where a JavaScript expression ends".
+//! What it cannot tell without the grammar is in `DIVERGENCES.md`, "Where a JavaScript expression ends" and "Where an ESM block ends".
 
 use memchr::{memchr2, memmem};
 
@@ -23,6 +23,37 @@ pub struct Lexer {
     last: Last,
     /// What is announced and has not come yet, innermost last, and how deep the stack was there.
     pending: Vec<(Pending, usize)>,
+    /// For a module: what its last statement still needs.
+    module: Option<Need>,
+}
+
+/// What a module's `import` or `export` still needs before it can end.
+/// [`Lexer::is_complete`] adds what any code needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Need {
+    Nothing,
+    /// Any token.
+    Token,
+    /// A `from` if one comes, after the braces of an `export {}`.
+    From,
+    /// The module's name, after any other.
+    Source,
+}
+
+impl Need {
+    /// What is needed after `token`, one outside any bracket. `statement`: one can start there.
+    fn after(self, token: &str, statement: bool) -> Self {
+        match (self, token) {
+            (Self::Source, "'" | "\"") => Self::Nothing,
+            (Self::Source, _) | (Self::Token, "*") | (Self::From, "from") => Self::Source,
+            // `import` anywhere else is an expression's (`import("a")`)
+            (_, "import") if statement => Self::Source,
+            (_, "export" | "with") if statement => Self::Token,
+            (Self::Token, "const" | "let" | "var") => Self::Token,
+            (Self::Token, "{") => Self::From,
+            _ => Self::Nothing,
+        }
+    }
 }
 
 /// What comes next, by what came before.
@@ -113,7 +144,29 @@ enum Last {
 impl Lexer {
     /// At the start of an expression, past its `{`.
     pub fn new() -> Self {
-        Self { stack: Vec::new(), next: Next::Operand, last: Last::Other, pending: Vec::new() }
+        Self {
+            stack: Vec::new(),
+            next: Next::Operand,
+            last: Last::Other,
+            pending: Vec::new(),
+            module: None,
+        }
+    }
+
+    /// At the start of a module, or of a part of one.
+    pub fn module() -> Self {
+        Self { next: Next::Statement, module: Some(Need::Nothing), ..Self::new() }
+    }
+
+    /// Whether a module can end where the last line did.
+    /// When not, more has to come: a parser would complain about the end, not about anything before it.
+    /// Known ceiling: the `=` of a `const` or a pattern, and what `async` or `import` starts, are not waited for.
+    /// A parser rejects what is cut there.
+    pub fn is_complete(&self) -> bool {
+        self.stack.is_empty()
+            && self.pending.is_empty()
+            && self.next != Next::Operand
+            && matches!(self.module, Some(Need::Nothing | Need::From))
     }
 
     /// Reads one line (without its line ending),
@@ -151,6 +204,7 @@ impl Lexer {
                     self.last = Last::Other;
                     // An unclosed bracket in the braces goes with them
                     self.stack.truncate(at);
+                    self.drop_unmet();
                     i + 1
                 }
                 _ => self.token(line, i),
@@ -217,6 +271,17 @@ impl Lexer {
         let operand = next_was != Next::Operator;
         // An operand right after another: a line break ended the statement before it
         let statement = next_was == Next::Statement || !operand && self.in_statements();
+        if let Some(need) = self.module
+            && self.stack.is_empty()
+            && last != Last::Dot
+        {
+            let token = &line[i..i + len.max(1)];
+            self.module = Some(need.after(token, statement));
+            // Whatever the word is, it names something (`export * as class from "a"`)
+            if word && need == Need::Source {
+                return i + len;
+            }
+        }
         if word {
             return self.word(line, i, i + len, last, operand, statement);
         }
@@ -266,6 +331,7 @@ impl Lexer {
                 {
                     self.next = Next::Statement;
                 }
+                self.drop_unmet();
             }
             b'\'' | b'"' => {
                 self.next = Next::Operator;
@@ -301,7 +367,10 @@ impl Lexer {
 
     /// Whether the innermost bracket holds statements.
     fn in_statements(&self) -> bool {
-        matches!(self.stack.last(), Some(Open::Brace(brace)) if *brace != Brace::Object)
+        match self.stack.last() {
+            Some(open) => matches!(open, Open::Brace(brace) if *brace != Brace::Object),
+            None => self.module.is_some(),
+        }
     }
 
     fn announce(&mut self, pending: Pending) {
@@ -311,9 +380,13 @@ impl Lexer {
     /// The innermost thing announced at this depth, if it is a `wanted` one.
     fn take_pending(&mut self, wanted: impl Fn(Pending) -> bool) -> Option<Pending> {
         let depth = self.stack.len();
-        // What was announced in a bracket since closed never came
-        while self.pending.pop_if(|(_, at)| *at > depth).is_some() {}
         self.pending.pop_if(|(it, at)| *at == depth && wanted(*it)).map(|(it, _)| it)
+    }
+
+    /// What was announced in a bracket just closed never came.
+    fn drop_unmet(&mut self) {
+        let depth = self.stack.len();
+        while self.pending.pop_if(|(_, at)| *at > depth).is_some() {}
     }
 
     /// An identifier, a keyword or a number, at `start..end`.
@@ -594,6 +667,69 @@ mod tests {
                 marked.find('¦'),
                 "{marked:?}"
             );
+        }
+    }
+
+    /// Whether each module can end after its last line.
+    #[test]
+    fn complete_modules() {
+        let complete = |code: &str| {
+            let mut lexer = Lexer::module();
+            for line in code.split('\n') {
+                assert_eq!(lexer.line(line), None, "{code:?}");
+            }
+            lexer.is_complete()
+        };
+        for code in [
+            "import 'a'",
+            "import a, {b} from \"a\" // c",
+            "import a from 'a' with {type: 'json'}",
+            "export {a, default as b}",
+            "export * as a from 'a'",
+            "export * as class from 'a'",
+            "import {class as a, function as b} from 'a'",
+            "export const a = async from => from",
+            "export let {from} = from",
+            "export const a = b",
+            "export const {a, b: {c}} = d;",
+            "export let a",
+            "export const a = import('b')",
+            "export default function f() { if (a) {} /`/.test(b) }",
+            "export default f()",
+            "export default a ? b : c",
+            "export default async () => {}",
+            "export async function* f() {}",
+            "export class A extends B {}",
+            "export const a = <b>it's</b>",
+            "export type A = string",
+            "export const a = 1\nexport const b = 2",
+        ] {
+            assert!(complete(code), "{code:?}");
+        }
+        for code in [
+            "import",
+            "import {a} from",
+            "import {a}",
+            "import a from 'a' with",
+            "export",
+            "export *",
+            "export {a} from",
+            "export const",
+            "export const a =",
+            "export const a = b +",
+            "export const a = b.",
+            "export const a = b ? c",
+            "export const a = {",
+            "export const a = `",
+            "export const a = <b>",
+            "export const a = () =>",
+            "export const a = 1 /*",
+            "export default",
+            "export default function f()",
+            "export class A",
+            "export const a = 1\nimport b",
+        ] {
+            assert!(!complete(code), "{code:?}");
         }
     }
 

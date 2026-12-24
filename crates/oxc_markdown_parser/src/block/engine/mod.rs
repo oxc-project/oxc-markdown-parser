@@ -45,7 +45,7 @@ pub struct Engine<'s> {
     /// filled as paragraphs close (no separate collection pass).
     refs: RefMap,
     /// Lines ending at or before this offset were already consumed
-    /// by a validated multi-line liquid tag or MDX expression (attached at its open site).
+    /// by a multi-line liquid tag, MDX expression or tag, or ESM block (attached at its open site).
     skip_to: u32,
     /// Per closer kind (`%}` / `}}`):
     /// no flow liquid attempt whose search starts at or before this offset can succeed.
@@ -455,7 +455,8 @@ impl<'s> Engine<'s> {
 
     /// See [`probe`]; with the engine's constructs, and no container where one is barred.
     fn probe(&self, cur: Cursor<'s>, para_open: bool) -> Option<Start> {
-        probe(&self.constructs, cur.tail(), para_open)
+        let can_be_esm = cur.pos == 0 && !matches!(self.leaf, Some(Leaf::Paragraph { .. }));
+        probe(&self.constructs, cur.tail(), para_open, can_be_esm)
             .filter(|start| cur.offset() >= self.no_container_to || !start.is_container())
     }
 
@@ -467,6 +468,11 @@ impl<'s> Engine<'s> {
         let mut cur = self.line_cursor(start, end);
         let matched = self.match_stack(&mut cur);
         matches!(matched, StackMatch::Prefixes(m) if m == self.stack.len()).then_some((cur, end))
+    }
+
+    /// The next line inside the same containers, and its content end.
+    fn next_prefixed_line(&self, line_end: u32) -> Option<(Cursor<'s>, u32)> {
+        next_line_start(self.source, line_end).and_then(|start| self.prefixed_line(start))
     }
 
     /// The complete liquid tag or flow MDX at `cur`, by what was probed there.

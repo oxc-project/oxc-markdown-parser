@@ -51,6 +51,7 @@ const TOKENS = [
 // The tokens with braces or a `<` would fail nearly every input: MDX gets expressions and tags of its own.
 const MDX_TOKENS = [
   ...TOKENS.filter((token) => !/[{}<]/.test(token)),
+  "\nimport a from 'a'\n\n", "import ", "\nexport const b = {\n\n  c: `\n\n# d`\n}\n", "\nexport default a ?\n\nb : c\n\n", "\nexport const b = 1\nexport const c = <d>\n\n</d>\n\n", "\nexport * from\n\n'a'\n",
   "<B/>", "\n<B />\n", "<A>x</A>", "\n<A>\n\nx\n\n</A>\n", "\n<A>\n- x\n</A>\n", "<A>\nx\n</A>", "<a b='&lt;\n   c' d.e>".replace(".", ":") + "</a>",
   "<a\n  b={`\n    }`} {...c}\n/>", "<></>", "<A.b>*y*</A.b>", "\n<A>{a}</A>{a}<B/> \n", "\n> <A>\n> x\n> </A>\n", "\\<", "< ", "<A>", "</A>",
   "{a}", "\n{a}\n", "\n{a} \n", "{'}'}", "{`}\n    b\n\tc`}", "{\n\n   a\n}", "\n> {a\n>    + b}\n", "{a\n", "\n+ b}", "{/* }\n */}",
@@ -237,6 +238,12 @@ const footnoteInFootnote = new RegExp(
   String.raw`${footnoteDef}(?:[^\n]*\n(?:[^\n]*\n)*?[ \t>]*?${indent4}[^\n]*?|[ \t]*)${footnoteDef}[^\n]*\n(?:[^\n]*\n)*?[ \t>]*?${indent4}`,
 );
 
+// A checkbox on the line after a marker that has nothing else on its own.
+const checkboxAfterMarkerLine = new RegExp(
+  String.raw`${containerPrefix}${marker}[ \t]*\r?\n[ \t>]*\[[ \txX]\]`,
+  "m",
+);
+
 /** Whether the trees agree on everything but which lists and items are loose. */
 function onlySpreadDiffers(ours: string, theirs: string): boolean {
   const mask = (signature: string) => signature.replace(/spread=(?:true|false)/g, "");
@@ -267,6 +274,7 @@ const QUIRKS: Quirk[] = [
   ["directive interrupt drops footnotes", (t) => directiveInterruptFn.test(t)],
   ["forward ref to def in directive", forwardRefToDefInDirective],
   ["footnote definition in another", (t) => footnoteInFootnote.test(t)],
+  ["checkbox on the line after its marker", (t) => checkboxAfterMarkerLine.test(t)],
   // mdast does not know the definition's tokens, so blank lines in and around one loosen an item.
   [
     "blank line by an item and a footnote definition",

@@ -11,6 +11,8 @@
 use std::borrow::Cow;
 use std::fmt::Write;
 
+use cow_utils::CowUtils;
+
 use oxc_markdown_parser::ast::*;
 use oxc_markdown_parser::decode::{self, decode};
 use oxc_markdown_parser::{Segment, Span, label, lexical};
@@ -242,7 +244,13 @@ impl<'s> Sig<'s> {
                 self.tag(&e.opening);
                 self.blocks(&e.children);
             }
-            Block::MdxEsm(_) => self.out.push_str("mdx"),
+            Block::MdxEsm(e) => {
+                let _ = write!(
+                    self.out,
+                    "esm{{{}}}",
+                    q(&self.slice(e.span).cow_replace("\r\n", "\n").cow_replace('\r', "\n"))
+                );
+            }
         }
     }
 

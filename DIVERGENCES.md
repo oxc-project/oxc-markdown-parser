@@ -376,6 +376,33 @@ GitHub reads it as we do.
 <x-fn>a <x-fn>b</x-fn> c</x-fn>
 ```
 
+## Checkbox on the line after its marker
+
+A list item can start with a blank line, and its paragraph, a checkbox included, on the next one.
+micromark marks where the checkbox can be (`_gfmTasklistFirstContentOfListItem`) before it reads that line:
+any more indent than the item needs hides the checkbox, and with none, where the item is over, the mark is on another paragraph, whose `[x]` is lost.
+`decided by: accident (a flag's lifetime)`
+`runner: checkbox on the line after its marker`
+
+~~~~markdown
+*
+   [x] a
+
++
+[x] b
+~~~~
+
+```html
+<!-- mdast: a is no task, and the last paragraph is " b" -->
+<ul><li>[x] a</li></ul>
+<ul><li></li></ul>
+<p> b</p>
+<!-- GitHub, ours -->
+<ul><li><input type="checkbox" checked=""> a</li></ul>
+<ul><li></li></ul>
+<p>[x] b</p>
+```
+
 ## Blank lines next to a footnote definition make a list item loose
 
 `mdast-util-from-markdown` decides whether an item is loose from its blank lines, and knows only the core containers.
@@ -438,6 +465,35 @@ and one without a name must be a spread (`{...c}`).
 ```text
 MDX:  one expression
 ours: the expression ends at the `}` between the slashes, which JavaScript rejects as well
+```
+
+## Where an ESM block ends
+
+MDX asks acorn at each blank line whether the lines so far are a module, and reads on when the error is at their end.
+The same lexer answers that here: it reads on inside brackets, and where an operand, a body or a module's name is missing.
+Two kinds of block end earlier than MDX's:
+
+- A statement whose cut half is no JavaScript: a blank line before the `=` of a `const` or a pattern,
+  after `async`, inside `import.meta` and `import()`, or after the name in `export * as 'a b' from 'c'`.
+  The consumer that parses the code reports it.
+- `export {a}` with an `a` that is not declared yet, which is an error at the end to acorn.
+  The statements up to its declaration are blocks of their own here; only a `from` after the blank line is lost, to a paragraph.
+
+No valid module is known to end later than MDX's, but for the ternary of the section above.
+A statement that is no `import` or `export` is an error to MDX, and here the consumer's to report.
+An indented directive takes its indent off the lines of MDX's code, be it in a template literal; the span here has the source's.
+`decided by: cost; no such block in 16,934 real files`
+`runner: none, no token has the shapes; the runner compares the source of ESM, not its value`
+
+~~~~mdx
+export {a}
+
+from 'b'
+~~~~
+
+```text
+MDX:  one block
+ours: `export {a}`, and a paragraph
 ```
 
 ## Names in JSX tags take any non-ASCII character
