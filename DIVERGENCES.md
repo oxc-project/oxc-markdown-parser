@@ -352,6 +352,61 @@ x [l] y
 <p>x <a href="/u">l</a> y</p>
 ```
 
+## Table right after a table in a container
+
+A table in a container ends where the container does, and the line after it can be the header of another one.
+micromark takes that line for a body row of the first table, and lets no lazy line be one,
+so it is a paragraph, and its delimiter row with it.
+GitHub reads two tables, as we do.
+`decided by: accident (the check for a table above does not see that its container closed)`
+`runner: table after a table in a container`
+
+~~~~markdown
+> a|b
+> -|-
+c|d
+-|-
+~~~~
+
+```html
+<!-- micromark -->
+<blockquote>
+<table><thead><tr><th>a</th><th>b</th></tr></thead></table>
+</blockquote>
+<p>c|d
+-|-</p>
+<!-- GitHub, ours -->
+<blockquote>
+<table><thead><tr><th>a</th><th>b</th></tr></thead></table>
+</blockquote>
+<table><thead><tr><th>c</th><th>d</th></tr></thead></table>
+```
+
+## Ordered list marker with leading zeros after a paragraph
+
+Only a list that starts with 1 can interrupt a paragraph, and `01.` is a 1.
+micromark asks for a single digit, a `1`.
+GitHub reads a list, as we do.
+The same goes for what a list item interrupts besides a paragraph, an open liquid tag.
+`decided by: accident (the number is compared as text)`
+`runner: none, no token has the shape`
+
+~~~~markdown
+a
+01. b
+~~~~
+
+```html
+<!-- micromark -->
+<p>a
+01. b</p>
+<!-- GitHub, ours -->
+<p>a</p>
+<ol>
+<li>b</li>
+</ol>
+```
+
 ## Footnote definition nested in another
 
 A line indented for the outer definition alone belongs to the outer one.
@@ -494,6 +549,27 @@ from 'b'
 ```text
 MDX:  one block
 ours: `export {a}`, and a paragraph
+```
+
+## Attributes of text and leaf directives
+
+`:name{…}` and `::name{…}` are no construct of MDX: to it, the braces are an expression.
+Some pipelines add the directives, and formatting the braces as JavaScript would change them (`{a="b"}` to `{(a = "b")}`).
+So where they fit the grammar of a directive's attributes they are a `DirectiveAttributes` node, verbatim.
+What is no JavaScript is then no error.
+The braces can also end before the expression does, and what is left of it is text, or an error where it has a `<` or a `{`.
+`decided by: a formatter must not change what a directive reads`
+`runner: none, the signature has the node as an expression, the runner skips what acorn rejects, and no token has a shape where the end differs`
+
+~~~~mdx
+:a{.b}
+
+:a{b=/}/}
+~~~~
+
+```text
+MDX:  a syntax error for the first; for the second, the expression `b=/}/`
+ours: the attributes `{.b}`; the attributes `{b=/}`, and the text `/}`
 ```
 
 ## Names in JSX tags take any non-ASCII character

@@ -68,9 +68,8 @@ function gen(rng: Rng): string {
   return rng.soup(tokens, rng.int(2, 40)).replace(/\n+$/, "") + "\n";
 }
 
-// `search(text, from)` for the offset searches below: only these regexes
-// carry `g` (so `lastIndex` can seed the start position), and every use
-// goes through here, which also resets that shared state.
+// `search(text, from)` for the offset searches below: `g` lets `lastIndex` seed the start position,
+// and this resets that shared state (`matchAll` works on a copy).
 function searchFrom(re: RegExp, text: string, from: number): RegExpExecArray | null {
   re.lastIndex = from;
   return re.exec(text);
@@ -87,10 +86,11 @@ const astral = String.raw`[\u{10000}-\u{10FFFF}]`;
 const marker = String.raw`(?:[-+*]|\d{1,9}[.)])`;
 // The indent a flow construct may have: MDX has no indented code, so no limit.
 const flowIndent = DIALECT === "mdx" ? String.raw`[ \t]*` : String.raw`[ \t]{0,3}`;
+const footnoteDef = String.raw`\[\^[^\]\n]+\]:`;
 // A container opener with its marker whitespace (a bare `>` needs none).
 const containerOpener = String.raw`${flowIndent}(?:>|${marker}[ \t])`;
 // Any run of container prefixes at a line start (blockquotes, list items, footnote definitions).
-const containerPrefix = String.raw`^(?:[ \t>]|${marker}[ \t]|\[\^[^\]\n]*\]:[ \t]*)*`;
+const containerPrefix = String.raw`^(?:[ \t>]|${marker}[ \t]|\[\^[^\]\n]*\]:)*`;
 // A list marker and what ends it, the line's end spelled out so a shape
 // without the `m` flag (where `^` must mean document start) can use it.
 const listMarker = String.raw`${marker}(?:[ \t]|\r?\n|$)`;
@@ -112,13 +112,13 @@ const LIQUID_DELIMS: Array<[RegExp, RegExp]> = [
   [/^[ \t]{0,3}\{%/gm, /%\}[ \t]*\r?$/gm],
   [/^[ \t]{0,3}\{\{/gm, /\}\}[ \t]*\r?$/gm],
 ];
-const poisonTarget = /^[ \t]{0,3}(?:[-+*#<>`~$]|\d{1,9}[.)])/gm;
+const poisonTarget = new RegExp(String.raw`^[ \t]{0,3}(?:[-+*#<>\x60~$]|\d{1,9}[.)]|${footnoteDef})`, "gm");
 // micromark's `document` (container) constructs (blockquote, a non-empty list
 // item, a GFM footnote definition) with the paragraph-interrupt restriction on
 // ordered items (must start at 1), which is what ends a non-`concrete` flow
 // attempt mid-construct.
 const interruptingContainerLine =
-  /^[ \t]{0,3}(?:>|[-+*][ \t]+\S|0{0,8}1[.)][ \t]+\S|\[\^[^\]\s]+\]:)/gm;
+  /^[ \t]{0,3}(?:>|[-+*][ \t]+\S|1[.)][ \t]+\S|\[\^[^\]\s]+\]:)/gm;
 
 function failedLiquid(text: string): boolean {
   for (const [opener, closer] of LIQUID_DELIMS) {
@@ -174,22 +174,18 @@ const directiveInterruptFn = new RegExp(String.raw`^[^\n]*\[\^[^\n]*\r?\n${flowI
 
 // A reference that precedes a definition sitting inside a directive's
 // (lazily subtokenized) content stays text in micromark's tree; we resolve
-// position-independently — so a `[` must precede the opener.
+// position-independently — so its label must be before the opener.
 const directiveOpenLine = new RegExp(String.raw`^${flowIndent}:{3,}[ \t]*${nameLike}`, "gmu");
-const defLine = /^[ \t>]*\[[^\]\n]*\]:/gm;
+const defLine = new RegExp(String.raw`${containerPrefix}(\[[^\]\n]*\]):`, "gm");
+// As micromark folds a label
+const fold = (text: string) => text.toLowerCase().toUpperCase();
 
 function forwardRefToDefInDirective(text: string): boolean {
-  const firstBracket = text.indexOf("[");
-  if (firstBracket === -1) {
-    return false;
-  }
   // Any opener, not just the first: a nested directive hides its definitions the same way.
-  for (const m of text.matchAll(directiveOpenLine)) {
-    if (firstBracket < m.index && searchFrom(defLine, text, m.index + m[0].length) !== null) {
-      return true;
-    }
-  }
-  return false;
+  const openers = [...text.matchAll(directiveOpenLine)].map((m) => m.index);
+  return [...text.matchAll(defLine)].some((def) =>
+    openers.some((at) => at < def.index && fold(text.slice(0, at)).includes(fold(def[1]))),
+  );
 }
 
 // Indented code opened on the line that closes a container (blockquote or
@@ -233,7 +229,6 @@ const listAfterContainerOnLine = new RegExp(
 
 // A footnote definition nested in another (on a later line indented for it, or on the same line):
 // a line indented for the outer one alone continues the inner one for micromark.
-const footnoteDef = String.raw`\[\^[^\]\n]+\]:`;
 const footnoteInFootnote = new RegExp(
   String.raw`${footnoteDef}(?:[^\n]*\n(?:[^\n]*\n)*?[ \t>]*?${indent4}[^\n]*?|[ \t]*)${footnoteDef}[^\n]*\n(?:[^\n]*\n)*?[ \t>]*?${indent4}`,
 );
@@ -243,6 +238,33 @@ const checkboxAfterMarkerLine = new RegExp(
   String.raw`${containerPrefix}${marker}[ \t]*\r?\n[ \t>]*\[[ \txX]\]`,
   "m",
 );
+
+// A table in a container, then with no blank line between them one outside of it:
+// micromark takes its header for a lazy body row of the first.
+const delimiterCell = String.raw`[ \t]*:?-+:?[ \t]*`;
+const delimiterRow = new RegExp(
+  String.raw`^(?=.*[|:])[ \t]*\|?${delimiterCell}(?:\|${delimiterCell})*\|?[ \t]*\r?$`,
+);
+function tableAfterTableInContainer(text: string): boolean {
+  // Each line's container prefix (or the indent that stands for a list item's), and the rest
+  const lines = text.split("\n").map((line) => {
+    const prefix = /^[ \t>]*/.exec(line)![0];
+    return { prefix: prefix.length, rest: line.slice(prefix.length) };
+  });
+  let inner = 0;
+  return lines.some(({ prefix, rest }, i) => {
+    if (/^[ \t\r]*$/.test(rest)) inner = 0;
+    if (i === 0 || !delimiterRow.test(rest)) return false;
+    if (lines[i - 1].prefix < inner) return true;
+    if (prefix > 0) inner = prefix;
+    return false;
+  });
+}
+
+/** How many tables a signature has. */
+function tables(signature: string): number {
+  return signature.match(/table\{[-lrc]*\}\[/g)?.length ?? 0;
+}
 
 /** Whether the trees agree on everything but which lists and items are loose. */
 function onlySpreadDiffers(ours: string, theirs: string): boolean {
@@ -275,10 +297,18 @@ const QUIRKS: Quirk[] = [
   ["forward ref to def in directive", forwardRefToDefInDirective],
   ["footnote definition in another", (t) => footnoteInFootnote.test(t)],
   ["checkbox on the line after its marker", (t) => checkboxAfterMarkerLine.test(t)],
+  [
+    "table after a table in a container",
+    // As a row, a line can be an error in MDX that it is not in a paragraph
+    (t, ours, theirs) =>
+      tables(theirs) > 0 &&
+      (ours === "ERROR" || tables(ours) > tables(theirs)) &&
+      tableAfterTableInContainer(t),
+  ],
   // mdast does not know the definition's tokens, so blank lines in and around one loosen an item.
   [
     "blank line by an item and a footnote definition",
-    (t, ours, theirs) => /\[\^[^\]\n]+\]:/.test(t) && onlySpreadDiffers(ours, theirs),
+    (t, ours, theirs) => new RegExp(footnoteDef).test(t) && onlySpreadDiffers(ours, theirs),
   ],
 ];
 
