@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.8](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.7...oxc-markdown-parser-v0.0.8) - 2026-12-24
+
+### Added
+
+- *(parser)* keep an MDX expression as written, and tell its lines inside a literal ([#75](https://github.com/oxc-project/oxc-markdown-parser/pull/75))
+- *(parser)* parse MDX ESM ([#68](https://github.com/oxc-project/oxc-markdown-parser/pull/68))
+- *(parser)* parse MDX JSX ([#67](https://github.com/oxc-project/oxc-markdown-parser/pull/67))
+- *(parser)* parse MDX expressions ([#66](https://github.com/oxc-project/oxc-markdown-parser/pull/66))
+- *(parser)* lift the indent limits in MDX mode ([#64](https://github.com/oxc-project/oxc-markdown-parser/pull/64))
+
+### Fixed
+
+- *(parser)* end a `return` or `debugger` in MDX's JavaScript at its line break ([#74](https://github.com/oxc-project/oxc-markdown-parser/pull/74))
+
+### Other
+
+- *(parser)* give everything only MDX has the `Mdx` prefix ([#76](https://github.com/oxc-project/oxc-markdown-parser/pull/76))
+- *(differential)* record two more divergences, and fuzz the spans of MDX ([#73](https://github.com/oxc-project/oxc-markdown-parser/pull/73))
+- keep in AGENTS.md only what the code does not say ([#71](https://github.com/oxc-project/oxc-markdown-parser/pull/71))
+- *(parser)* gather what only MDX has in src/mdx ([#69](https://github.com/oxc-project/oxc-markdown-parser/pull/69))
+
 ## [0.0.7](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.6...oxc-markdown-parser-v0.0.7) - 2026-12-23
 
 ### Fixed
