@@ -5,8 +5,8 @@
 // and `mdast-util-from-markdown`'s tree (in-process, `mdast.mjs`) — and
 // reports divergences. mdast, not micromark's HTML, is what Prettier
 // consumes, so the HTML compiler's line-ending quirks never enter here.
-// Usage: node tasks/differential/run.ts [count] [seed]
-import { Rng, makeCorpus, signatureOurs } from "./harness.ts";
+// Usage: node tasks/differential/run.ts [count] [seed] [markdown|mdx]
+import { DIALECT, Rng, makeCorpus, signatureOurs } from "./harness.ts";
 import { signatureAll, taskTextTrimmed } from "./mdast.mjs";
 
 const TOKENS = [
@@ -46,10 +46,20 @@ const TOKENS = [
   "\r\n", "  \r\n",
 ];
 
+// Without indented code every construct starts, continues and closes at any depth:
+// each one that has a column limit in markdown, past it.
+const MDX_TOKENS = [
+  ...TOKENS,
+  "\n      ", "\n\t", "\n    - a", "\n     > ", "\n     1. ", "-      ", "1.\t\t",
+  "\n    # h\n", "\n      ---\n", "\n    ===\n", "\n     ```\n", "\n     $$\n",
+  "\n    :::a\n", "\n      :::\n", "\n    | a | b |\n", "\n      | - | - |\n", "\n    [^1]: n",
+];
+
 function gen(rng: Rng): string {
   // Normalize to a trailing newline: micromark only emits the final line
   // ending when the input has one, cmark-style output always does.
-  return rng.soup(TOKENS, rng.int(2, 40)).replace(/\n+$/, "") + "\n";
+  const tokens = DIALECT === "mdx" ? MDX_TOKENS : TOKENS;
+  return rng.soup(tokens, rng.int(2, 40)).replace(/\n+$/, "") + "\n";
 }
 
 // `search(text, from)` for the offset searches below: only these regexes
@@ -69,8 +79,10 @@ const nonBlank = String.raw`[^ \t\r\n]`;
 const blankLine = String.raw`[ \t]*\r?\n`;
 const astral = String.raw`[\u{10000}-\u{10FFFF}]`;
 const marker = String.raw`(?:[-+*]|\d{1,9}[.)])`;
+// The indent a flow construct may have: MDX has no indented code, so no limit.
+const flowIndent = DIALECT === "mdx" ? String.raw`[ \t]*` : String.raw`[ \t]{0,3}`;
 // A container opener with its marker whitespace (a bare `>` needs none).
-const containerOpener = String.raw`[ \t]{0,3}(?:>|${marker}[ \t])`;
+const containerOpener = String.raw`${flowIndent}(?:>|${marker}[ \t])`;
 // Any run of container prefixes at a line start (blockquotes, list items, footnote definitions).
 const containerPrefix = String.raw`^(?:[ \t>]|${marker}[ \t]|\[\^[^\]\n]*\]:[ \t]*)*`;
 // A list marker and what ends it, the line's end spelled out so a shape
@@ -123,9 +135,9 @@ function failedLiquid(text: string): boolean {
 
 // The directive extension's factoryName treats tabs (a negative code) and
 // astral characters (surrogates) as name characters: holes in its Unicode
-// predicates. A name made only of tabs is whitespace to us, an astral symbol punctuation.
+// predicates. A tab is whitespace to us (what follows it alone decides), an astral symbol punctuation.
 const directiveTabOrAstralName = new RegExp(
-  String.raw`${containerPrefix}:{3,}[ \t]*(?:\t[ \t]*$|${astral})`,
+  String.raw`${containerPrefix}:{3,}[ \t]*(?:\t[ \t]*(?:$|-)|${astral})`,
   "mu",
 );
 
@@ -145,19 +157,19 @@ const looseDirectiveOpener = new RegExp(
 // the item, which becomes loose. Blank lines inside a blockquote or a fence
 // do not do this, and neither does ours.
 const blankInDirectiveInItem = new RegExp(
-  String.raw`^[ \t]{0,3}${marker}[ \t][^\n]*\n(?:[^\n]*\n)*?[ \t]+:{3,}[^ \t\r\n:][^\n]*\n(?:[^\n]*\n)*?${blankLine}`,
+  String.raw`^${flowIndent}${marker}(?:(?:[ \t][^\n]*|\r)?\n(?:[^\n]*\n)*?)?[ \t]+:{3,}[^ \t\r\n:][^\n]*\n(?:[^\n]*\n)*?${blankLine}`,
   "m",
 );
 
 // A directive fence directly interrupting a paragraph makes micromark drop
 // that paragraph's footnote calls (extension bug; we keep them) — so the
 // footnote-ish bracket must sit on the interrupted line itself.
-const directiveInterruptFn = /^[^\n]*\[\^[^\n]*\r?\n[ \t]{0,3}:{3,}/m;
+const directiveInterruptFn = new RegExp(String.raw`^[^\n]*\[\^[^\n]*\r?\n${flowIndent}:{3,}`, "m");
 
 // A reference that precedes a definition sitting inside a directive's
 // (lazily subtokenized) content stays text in micromark's tree; we resolve
 // position-independently — so a `[` must precede the opener.
-const directiveOpenLine = new RegExp(String.raw`^[ \t]{0,3}:{3,}[ \t]*${nameLike}`, "gmu");
+const directiveOpenLine = new RegExp(String.raw`^${flowIndent}:{3,}[ \t]*${nameLike}`, "gmu");
 const defLine = /^[ \t>]*\[[^\]\n]*\]:/gm;
 
 function forwardRefToDefInDirective(text: string): boolean {
@@ -210,32 +222,56 @@ const listAfterIndentedCode = new RegExp(
 // Container openers followed on the same line by a list marker, right after
 // a non-blank line (the paragraph the first opener closed).
 const listAfterContainerOnLine = new RegExp(
-  String.raw`[^\n]\r?\n(?:${containerOpener})+[ \t]{0,3}${listMarker}`,
+  String.raw`[^\n]\r?\n(?:${containerOpener})+${flowIndent}${listMarker}`,
 );
 
-type Quirk = [string, (text: string) => boolean];
+// A footnote definition nested in another (on a later line indented for it, or on the same line):
+// a line indented for the outer one alone continues the inner one for micromark.
+const footnoteDef = String.raw`\[\^[^\]\n]+\]:`;
+const footnoteInFootnote = new RegExp(
+  String.raw`${footnoteDef}(?:[^\n]*\n(?:[^\n]*\n)*?[ \t>]*?${indent4}[^\n]*?|[ \t]*)${footnoteDef}[^\n]*\n(?:[^\n]*\n)*?[ \t>]*?${indent4}`,
+);
+
+/** Whether the trees agree on everything but which lists and items are loose. */
+function onlySpreadDiffers(ours: string, theirs: string): boolean {
+  const mask = (signature: string) => signature.replace(/spread=(?:true|false)/g, "");
+  return mask(ours) === mask(theirs);
+}
+
+type Quirk = [string, (text: string, ours: string, theirs: string) => boolean];
 
 // Documented divergences (one per `DIVERGENCES.md` section), exempted by
 // input shape: a match only exempts, it does not verify — the per-quirk
 // counters below keep the masking visible.
-const QUIRKS: Quirk[] = [
+// Quirks of constructs MDX turns off: exempting their shapes there would only mask.
+const MARKDOWN_QUIRKS: Quirk[] = [
   ["deep-blank after indented code", (t) => deepBlank.test(t) && codeIndent.test(t)],
-  ["fence meta trailing whitespace", (t) => fenceMetaTrailing.test(t)],
   ["indented code split after container close", (t) => codeAfterContainerClose.test(t)],
-  ["astral punctuation", (t) => astralAttention.test(t)],
   ["list after indented code", (t) => listAfterIndentedCode.test(t)],
-  ["list after a container opened on the same line", (t) => listAfterContainerOnLine.test(t)],
   ["liquid interrupt poisoning", failedLiquid],
+];
+
+const QUIRKS: Quirk[] = [
+  ...(DIALECT === "mdx" ? [] : MARKDOWN_QUIRKS),
+  ["fence meta trailing whitespace", (t) => fenceMetaTrailing.test(t)],
+  ["astral punctuation", (t) => astralAttention.test(t)],
+  ["list after a container opened on the same line", (t) => listAfterContainerOnLine.test(t)],
   ["directive tab or astral name", (t) => directiveTabOrAstralName.test(t)],
   ["loose directive opener", (t) => looseDirectiveOpener.test(t)],
   ["blank line in directive in item", (t) => blankInDirectiveInItem.test(t)],
   ["directive interrupt drops footnotes", (t) => directiveInterruptFn.test(t)],
   ["forward ref to def in directive", forwardRefToDefInDirective],
+  ["footnote definition in another", (t) => footnoteInFootnote.test(t)],
+  // mdast does not know the definition's tokens, so blank lines in and around one loosen an item.
+  [
+    "blank line by an item and a footnote definition",
+    (t, ours, theirs) => /\[\^[^\]\n]+\]:/.test(t) && onlySpreadDiffers(ours, theirs),
+  ],
 ];
 
 /** Names the documented micromark quirk a mismatch falls under, or null. */
-function classify(text: string): string | null {
-  return QUIRKS.find(([, pred]) => pred(text))?.[0] ?? null;
+function classify(text: string, ours: string, theirs: string): string | null {
+  return QUIRKS.find(([, pred]) => pred(text, ours, theirs))?.[0] ?? null;
 }
 
 function main(): number {
@@ -247,7 +283,7 @@ function main(): number {
     return 1;
   }
   const ours = rust.outputs;
-  const theirs = signatureAll(corpus);
+  const theirs = signatureAll(corpus, DIALECT);
 
   // Classify each mismatch as it is found.
   const knownCases: Array<{ i: number; quirk: string }> = [];
@@ -256,7 +292,7 @@ function main(): number {
     if (ours[i] === theirs[i]) {
       continue;
     }
-    const quirk = classify(corpus[i]);
+    const quirk = classify(corpus[i], ours[i], theirs[i]);
     if (quirk === null) {
       unexplained.push(i);
     } else {
@@ -265,7 +301,7 @@ function main(): number {
   }
   const matched = count - knownCases.length - unexplained.length;
   console.log(
-    `differential: ${matched}/${count} match (seed ${seed}), ` +
+    `differential: ${matched}/${count} match (${DIALECT}, seed ${seed}), ` +
       `${knownCases.length} known divergences, ` +
       `${unexplained.length} unexplained`,
   );

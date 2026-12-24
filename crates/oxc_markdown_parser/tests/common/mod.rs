@@ -8,7 +8,18 @@
 // The checker never reads `Fact::Str` payloads.
 #![allow(dead_code)]
 
-use oxc_markdown_parser::{Segment, Span, ast::*};
+use std::path::Path;
+
+use oxc_markdown_parser::{ParserOptions, Segment, Span, ast::*};
+
+/// A fixture parses as its extension says.
+pub fn options_for(path: &Path) -> ParserOptions {
+    if path.extension().is_some_and(|e| e == "mdx") {
+        ParserOptions::mdx()
+    } else {
+        ParserOptions::markdown()
+    }
+}
 
 /// A node's non-child facts: extra spans and segments it owns, and style facts.
 pub enum Fact<'a> {

@@ -1,6 +1,6 @@
 //! The table of block starts.
 //!
-//! [`probe`] classifies what begins at a flow position (past the ≤3-column indent),
+//! [`probe`] classifies what begins at a flow position (past the indent, see `Cursor::flow_start`),
 //! in CommonMark's priority order, with construct toggles gating their rows here and nowhere else.
 //! The engine's open loop, its lazy-continuation test, the liquid interrupt check
 //! and the HTML line-ending quirk all consume it;

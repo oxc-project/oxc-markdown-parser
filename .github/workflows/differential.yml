@@ -66,8 +66,13 @@ jobs:
       # several seeds, since the shape-based exemptions are only as good as the corpus that hit them.
       - name: Differential fuzz vs mdast
         run: |
-          for seed in 0 1 2; do
-            node tasks/differential/run.ts 5000 $seed
+          for dialect in markdown mdx; do
+            for seed in 0 1 2; do
+              node tasks/differential/run.ts 5000 $seed $dialect
+            done
           done
       - name: Panic-safety fuzz
-        run: node tasks/differential/panic.ts 10000 0
+        run: |
+          for dialect in markdown mdx; do
+            node tasks/differential/panic.ts 10000 0 $dialect
+          done

@@ -30,8 +30,9 @@ conformance-clean:
 # Requires `npm install` in tasks/differential once, and Node >= 22.18
 # (runs `.ts` directly via type stripping).
 # Known mismatches are documented in DIVERGENCES.md.
-differential count="5000" seed="0":
-    node tasks/differential/run.ts {{ count }} {{ seed }}
+# `dialect` is `markdown` or `mdx`.
+differential count="5000" seed="0" dialect="markdown":
+    node tasks/differential/run.ts {{ count }} {{ seed }} {{ dialect }}
 
 # Diff the vendored Prettier parser pieces (`tasks/differential/*.mjs` with a
 # vendor header) against the Prettier commit pinned in each header.
@@ -45,5 +46,5 @@ vendor-drift ref="main":
     node tasks/differential/vendor.ts --ref {{ ref }}
 
 # Panic-safety fuzz: char soups stressing byte/char boundaries; any crash fails.
-fuzz-panic count="10000" seed="0":
-    node tasks/differential/panic.ts {{ count }} {{ seed }}
+fuzz-panic count="10000" seed="0" dialect="markdown":
+    node tasks/differential/panic.ts {{ count }} {{ seed }} {{ dialect }}

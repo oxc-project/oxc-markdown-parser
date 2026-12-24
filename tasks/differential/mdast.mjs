@@ -5,6 +5,7 @@
 // - liquid
 // - the html-text override
 // plus container directives,
+// or, for MDX, what `Constructs::mdx` enables over the same packages (see `MDX`);
 // reduced to the structural signature `tasks/render/src/sig.rs` prints for our AST.
 // Values are cooked the way mdast cooks them.
 import { fromMarkdown as wikiLinkFromMarkdown } from "@braindb/mdast-util-wiki-link";
@@ -30,7 +31,7 @@ import { liquidFromMarkdown, liquidSyntax } from "./liquid.mjs";
 const gfmMdast = gfmFromMarkdown();
 gfmMdast.find((e) => e.enter?.literalAutolink).transforms = [];
 
-const OPTIONS = {
+const MARKDOWN = {
   extensions: [
     gfm({ singleTilde: false }),
     math({ singleDollarTextMath: false }),
@@ -49,9 +50,22 @@ const OPTIONS = {
   ],
 };
 
-/** Signatures of each markdown string's mdast. */
-export function signatureAll(inputs) {
-  return inputs.map((md) => signature(md, fromMarkdown(md, OPTIONS)));
+// What MDX v3 changes in CommonMark (`micromark-extension-mdx-md`), and the extensions `Constructs::mdx` keeps.
+// `{` and `<` are text on both sides until the parser has the `mdx_*` constructs.
+const MDX = {
+  extensions: [
+    { disable: { null: ["autolink", "codeIndented", "htmlFlow", "htmlText"] } },
+    gfm({ singleTilde: false }),
+    math({ singleDollarTextMath: true }),
+    { flow: { [codes.colon]: directiveContainer } },
+  ],
+  mdastExtensions: [gfmMdast, mathFromMarkdown(), directiveFromMarkdown()],
+};
+
+/** Signatures of each string's mdast, parsed as `dialect`. */
+export function signatureAll(inputs, dialect) {
+  const options = dialect === "mdx" ? MDX : MARKDOWN;
+  return inputs.map((md) => signature(md, fromMarkdown(md, options)));
 }
 
 /**

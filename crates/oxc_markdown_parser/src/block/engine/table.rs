@@ -18,7 +18,8 @@ impl<'s> Engine<'s> {
     /// it ends the table when the full construct validates, and stays a row otherwise.
     /// Returns whether the line was consumed.
     pub(super) fn continue_table(&mut self, cur: Cursor<'s>, content_end: u32) -> bool {
-        let row_at = match cur.flow_start().map(|c| (c, self.probe(c.tail(), false))) {
+        let start = cur.flow_start(&self.constructs);
+        let row_at = match start.map(|c| (c, self.probe(c.tail(), false))) {
             Some((c, None)) => Some(c),
             Some((c, Some(Start::Liquid))) => {
                 if let Some(liquid) = self.liquid_scan(c, content_end) {
@@ -65,7 +66,7 @@ impl<'s> Engine<'s> {
         if cells.len() != align.len() {
             return false;
         }
-        // Not deep, so the ≤3-column indent is exactly the leading spaces/tabs
+        // Not deep, so the indent is exactly the leading spaces/tabs
         let tail = header.span.slice(self.source).trim_start_matches([' ', '\t']);
         let html7 = matches!(self.probe(tail, false), Some(Start::Html { kind: 7 }));
         if let Some(Leaf::Paragraph { segments, .. }) = &mut self.leaf {

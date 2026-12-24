@@ -28,26 +28,18 @@ impl<'s> Engine<'s> {
             let indent = cur.indent_cols();
             let para_open = matches!(self.leaf, Some(Leaf::Paragraph { .. }));
 
-            if indent >= 4 {
-                if !para_open && self.constructs.code_indented {
+            let save = cur;
+            let Some(flow) = cur.flow_start(&self.constructs) else {
+                if para_open {
+                    // Indented code cannot interrupt a paragraph
+                    self.paragraph_text(cur, content_end, true);
+                } else {
                     cur.advance_cols(4);
                     self.open_indented_code(cur, content_end);
-                } else {
-                    // Paragraph continuation (indented code cannot interrupt),
-                    // or in MDX mode an over-indented paragraph line.
-                    self.paragraph_text(cur, content_end, true);
                 }
                 return;
-            }
-
-            let save = cur;
-            cur.skip_indent_up_to(3);
-            if cur.partial != 0 {
-                // A tab straddles the indent boundary;
-                // only whitespace-sensitive constructs (paragraph text) make sense here.
-                self.paragraph_text(cur, content_end, false);
-                return;
-            }
+            };
+            cur = flow;
 
             match self.probe(cur.tail(), para_open) {
                 Some(Start::Quote) => {
@@ -173,18 +165,17 @@ impl<'s> Engine<'s> {
         #[expect(clippy::cast_possible_truncation)] // marker is short ASCII
         let marker_span = Span::new(marker_start, marker_start + m.len as u32);
         cur.bump(m.len);
-        let w = cur.indent_cols();
         let (padding, content_indent) = if empty {
             (0u8, cur.col - level_col + 1)
-        } else if (1..=4).contains(&w) {
-            cur.advance_cols(w);
-            #[expect(clippy::cast_possible_truncation)] // w <= 4
-            (w as u8, cur.col - level_col)
         } else {
-            // 5+ columns of spacing:
-            // content starts one space in, the rest is content (e.g. indented code).
+            // One space belongs to the marker, and the rest does too up to a flow position;
+            // past it (5+ columns in all), the rest is content (indented code).
+            let after_marker = cur.col;
             cur.advance_cols(1);
-            (1u8, cur.col - level_col)
+            if let Some(flow) = cur.flow_start(&self.constructs) {
+                *cur = flow;
+            }
+            (u8::try_from(cur.col - after_marker).unwrap_or(u8::MAX), cur.col - level_col)
         };
         self.stack.push(OpenContainer::Item {
             children: Vec::new(),

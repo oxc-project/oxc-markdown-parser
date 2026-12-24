@@ -88,7 +88,8 @@ Shared grammar lives once, in `src/syntax/`:
 - Formatter policy stays out (sentence splitting, CJK classification, alignment).
   The AST records lexical facts only, e.g. `Text::contains_cjk`.
 - MD and MDX are one parser.
-  Dialects are `Constructs` toggles (`src/options.rs`); the `<` / `{` / 4-space decision points are the MDX hook sites.
+  Dialects are `Constructs` toggles (`src/options.rs`); the `<` / `{` decision points are the MDX hook sites,
+  and `Cursor::flow_start` is the one column limit, which goes with indented code.
   The API is always `(ast, Vec<Diagnostic>)`; markdown mode is structurally diagnostic-free.
 
 ## Testing
@@ -99,13 +100,13 @@ Shared grammar lives once, in `src/syntax/`:
 | `cargo insta review` | accept snapshot changes after an intentional AST change |
 | `just conformance` | CommonMark spec.json + GFM spec.txt, HTML output, snapshot-pinned |
 | `cargo run -p conformance -- <N>` | one example (`g<N>` for GFM) |
-| `just differential [count] [seed]` | structural fuzz against mdast (micromark in the Prettier composition) |
+| `just differential [count] [seed] [dialect]` | structural fuzz against mdast (micromark in the Prettier composition; `mdx`: with MDX v3's changes) |
 | `just fuzz-panic` | multibyte / boundary char soups, any panic fails |
 
 First run: `npm i` in `tasks/differential`; `just conformance` fetches its suite files itself.
 
 - The HTML suites never see spans, segment padding, lazy lines or reference kinds.
-  `tests/fixtures/**/*.md` pins that layer: small per-construct files (`block/`, `inline/`, `hazards/`), one compact tree each.
+  `tests/fixtures/**/*.{md,mdx}` pins that layer: small per-construct files (`block/`, `inline/`, `hazards/`, and `mdx/` in MDX mode), one compact tree each.
   Add a fixture when a change touches spans or style facts; do not copy the spec suite.
 - `tests/common/mod.rs` destructures every node exhaustively,
   so a new AST field fails to compile there until it is classified.
@@ -116,7 +117,8 @@ First run: `npm i` in `tasks/differential`; `just conformance` fetches its suite
   a directive fence's `[label]` (a paragraph child to mdast, part of our verbatim fence line),
   and the line after a task-list checkbox with nothing else on it (mdast keeps all but one character of that whitespace as text; our paragraph starts at the content, so a soft break there is ours alone).
   It exempts mismatches by input shape (`QUIRKS` in `run.ts`, one per `DIVERGENCES.md` section).
-- The oracle mirrors Prettier's parser composition (`mdast.mjs`);
+- The MDX oracle is `@mdx-js/mdx` v3's grammar, not Prettier's (its stable MDX is v1), over the extensions `Constructs::mdx` keeps.
+- The markdown oracle mirrors Prettier's parser composition (`mdast.mjs`);
   the two pieces Prettier does not publish (`liquid.mjs`, `html-text.mjs`) are vendored verbatim under a header naming the Prettier commit.
   Neither check runs in CI; both are for bumping Prettier, by hand:
   `just vendor-check` diffs them against that commit, `just vendor-drift` diffs the commit against Prettier `main` for those files and the composition.

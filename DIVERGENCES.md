@@ -352,6 +352,70 @@ x [l] y
 <p>x <a href="/u">l</a> y</p>
 ```
 
+## Footnote definition nested in another
+
+A line indented for the outer definition alone belongs to the outer one.
+micromark lets it continue the inner one too: with no whitespace left to read,
+the inner indent check (`tokenizeIndent` in `micromark-extension-gfm-footnote`) finds the outer definition's 4-column token as its own.
+GitHub reads it as we do.
+`decided by: accident (a stale token passes the check)`
+`runner: footnote definition in another`
+
+~~~~markdown
+[^1]: a
+
+    [^2]: b
+
+    c
+~~~~
+
+```html
+<!-- micromark: c in the inner definition -->
+<x-fn>a <x-fn>b c</x-fn></x-fn>
+<!-- GitHub, ours -->
+<x-fn>a <x-fn>b</x-fn> c</x-fn>
+```
+
+## Blank lines next to a footnote definition make a list item loose
+
+`mdast-util-from-markdown` decides whether an item is loose from its blank lines, and knows only the core containers.
+A blank line inside a definition counts as the enclosing item's own
+(so does the definition's first line when nothing follows the colon),
+and one after the last item of a list inside a definition counts as inside that item.
+GitHub keeps both lists tight, as we do.
+`decided by: accident (the core package cannot know the extension's tokens)`
+`runner: blank line by an item and a footnote definition`
+
+~~~~markdown
+- a
+  [^1]: b
+
+      c
+
+[^2]: d
+    - e
+
+    1. f
+~~~~
+
+```html
+<!-- mdast: a and e are loose -->
+<ul>
+<li>
+<p>a</p>
+<x-fn>b c</x-fn>
+</li>
+</ul>
+<x-fn>d <ul><li><p>e</p></li></ul> <ol><li>f</li></ol></x-fn>
+<!-- GitHub, ours: tight -->
+<ul>
+<li>a
+<x-fn>b c</x-fn>
+</li>
+</ul>
+<x-fn>d <ul><li>e</li></ul> <ol><li>f</li></ol></x-fn>
+```
+
 ## Kept: quirks weighed and reproduced
 
 Spec deviations we reproduce on purpose. Each was put through the same questions; none is an accident.

@@ -57,10 +57,9 @@ pub fn ordered_number(marker: &str) -> Option<u32> {
 /// or `None` for paragraph text.
 /// `in_paragraph` enables the constructs that only exist relative to an open paragraph.
 ///
-/// Leading indent is handled here: 4+ columns of indent is indented code (never a block start),
-/// per the default `code_indented` construct.
+/// Leading indent is handled here: with `code_indented`, 4+ columns of indent is indented code (never a block start).
 pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Option<LineStart> {
-    let tail = flow_tail(line)?;
+    let tail = flow_tail(constructs, line)?;
     if let Some(start) = probe(constructs, tail, in_paragraph) {
         return Some(match start {
             Start::Quote => LineStart::Blockquote,
@@ -105,16 +104,16 @@ pub fn line_start(constructs: &Constructs, line: &str, in_paragraph: bool) -> Op
 /// the row steals `header` only when their cell counts match, otherwise both stay paragraph text
 /// (the engine's `try_start_table`, which also rules out a lazy delimiter row or a deep header).
 pub fn table_delimiter_activates(constructs: &Constructs, header: &str, row: &str) -> bool {
-    flow_tail(header).is_some()
+    flow_tail(constructs, header).is_some()
         && matches!(
-            flow_tail(row).and_then(|tail| probe(constructs, tail, true)),
+            flow_tail(constructs, row).and_then(|tail| probe(constructs, tail, true)),
             Some(Start::TableDelimiter(align)) if scan::table_row_cells(header).len() == align.len()
         )
 }
 
 /// `line` from where a flow construct could start, `None` when it is indented-code-deep.
-fn flow_tail(line: &str) -> Option<&str> {
-    Cursor::new(line, 0).flow_start().map(|cursor| cursor.tail())
+fn flow_tail<'s>(constructs: &Constructs, line: &'s str) -> Option<&'s str> {
+    Cursor::new(line, 0).flow_start(constructs).map(|cursor| cursor.tail())
 }
 
 #[cfg(test)]
@@ -181,6 +180,15 @@ mod tests {
         assert_eq!(md("\t- not a list", false), None);
         assert_eq!(md("  \t- not a list", false), None);
         assert_eq!(md("   - list", false), Some(LineStart::ListItem));
+    }
+
+    #[test]
+    fn no_indent_limit_without_indented_code() {
+        let mdx = Constructs::mdx();
+        assert_eq!(line_start(&mdx, "    # h", true), Some(LineStart::AtxHeading));
+        assert_eq!(line_start(&mdx, "\t\t- list", false), Some(LineStart::ListItem));
+        assert_eq!(line_start(&mdx, "      ---", true), Some(LineStart::SetextUnderline));
+        assert!(table_delimiter_activates(&mdx, "    | a | b |", "      | - | - |"));
     }
 
     /// The rows below the probe table carry their own construct gates

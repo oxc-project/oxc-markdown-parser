@@ -40,12 +40,15 @@ export class Rng {
   }
 }
 
-/** Parses the `[count] [seed]` positionals every runner takes. */
+/** The dialect both sides parse as: the third positional every runner takes. */
+export const DIALECT = process.argv[4] ?? "markdown";
+
+/** Parses the `[count] [seed] [dialect]` positionals every runner takes. */
 function cliArgs(defaultCount: number): { count: number; seed: number } {
   const count = Number(process.argv[2] ?? defaultCount);
   const seed = Number(process.argv[3] ?? 0);
-  if (!Number.isInteger(count) || !Number.isInteger(seed)) {
-    console.error(`usage: node ${process.argv[1]} [count] [seed]`);
+  if (!Number.isInteger(count) || !Number.isInteger(seed) || !/^(markdown|mdx)$/.test(DIALECT)) {
+    console.error(`usage: node ${process.argv[1]} [count] [seed] [markdown|mdx]`);
     process.exit(1);
   }
   return { count, seed };
@@ -96,7 +99,8 @@ export function signatureOurs(inputs: string[], parseOnly = false): Batch {
   if (buildError !== null) {
     return { outputs: null, stderr: buildError };
   }
-  const r = spawnSync(BIN, parseOnly ? ["--parse-only"] : [], {
+  const args = [...(DIALECT === "mdx" ? ["--mdx"] : []), ...(parseOnly ? ["--parse-only"] : [])];
+  const r = spawnSync(BIN, args, {
     input: JSON.stringify(inputs),
     cwd: ROOT,
     encoding: "utf8",
