@@ -12,6 +12,10 @@ test:
 fmt:
     cargo fmt
 
+# Run the parser benchmarks
+bench:
+    cargo bench -p oxc-markdown-parser --bench parse
+
 # Fetch the CommonMark and GFM spec suites (pinned versions), run them, and
 # regenerate the committed snapshots under tasks/conformance/snapshots/.
 # Review with `git diff`.
