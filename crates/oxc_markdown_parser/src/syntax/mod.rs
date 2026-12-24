@@ -2,16 +2,13 @@
 //!
 //! Anything both phases (or the parser and its consumers) must agree on lives here exactly once:
 //! escape and entity decoding, label normalization, link-target productions,
-//! liquid delimiters, HTML tag grammar, where a JavaScript expression ends, Unicode character classes.
+//! liquid delimiters, HTML tag grammar, Unicode character classes.
 //!
 //! `decode` and `label` are re-exported at the crate root as public API.
 
 pub mod decode;
-pub mod directive;
 mod entities;
 pub mod html;
-pub mod js;
-pub mod jsx;
 pub mod label;
 pub mod link_target;
 pub mod liquid;

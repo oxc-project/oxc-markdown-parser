@@ -5,7 +5,7 @@
 //! The grammar is micromark-extension-directive's, so what it would not read as attributes stays an expression
 //! (but for the leaf form in a heading or a cell, see [`attributes`]).
 
-use super::unicode::{is_punctuation, is_whitespace};
+use crate::syntax::unicode::{is_punctuation, is_whitespace};
 
 /// Brackets nested in a label, at most (micromark's limit); it also bounds the scan back to the label's `[`.
 const MAX_NESTED: usize = 32;

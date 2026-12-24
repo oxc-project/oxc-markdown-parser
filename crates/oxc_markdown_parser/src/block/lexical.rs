@@ -15,10 +15,10 @@
 use crate::options::Constructs;
 use crate::syntax;
 
-use super::cursor::Cursor;
-use super::engine::{Run, RunStep};
 use super::probe::{Start, probe};
 use super::scan;
+use crate::cursor::Cursor;
+use crate::mdx::{Run, RunStep};
 
 /// What a line would open at flow position.
 /// One variant per block construct;

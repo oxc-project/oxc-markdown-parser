@@ -445,7 +445,7 @@ GitHub keeps both lists tight, as we do.
 
 ## Where a JavaScript expression ends
 
-MDX asks acorn at each `}` whether the text so far is an expression; a lexer (`src/syntax/js.rs`) finds the `}` here.
+MDX asks acorn at each `}` whether the text so far is an expression; a lexer (`src/mdx/js.rs`) finds the `}` here.
 So JavaScript that acorn rejects still gives a tree: MDX reports an error, and here the consumer that parses the code does.
 A `/` or a `<` is an operand or an operator by what came before it, a `}` included, which the lexer works out without a grammar.
 No valid expression is known to end elsewhere: not in 67,241 local `.js` / `.jsx` / `.mjs` files, each wrapped as one,

@@ -9,8 +9,12 @@ use std::ops::Range;
 
 use oxc_allocator::{Allocator, ArenaVec};
 
-use crate::block::IrSeg;
 use crate::pos::{Segment, Span};
+
+pub struct IrSeg {
+    pub seg: Segment,
+    pub lazy: bool,
+}
 
 pub struct Input<'t> {
     pub source: &'t str,

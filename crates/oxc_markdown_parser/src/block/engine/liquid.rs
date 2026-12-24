@@ -2,9 +2,9 @@
 //! multi-line validation against the container stack, and the dead-position cache
 //! (`Engine::liquid_dead`) that keeps failed attempts from rescanning quadratically.
 
-use crate::block::cursor::Cursor;
 use crate::block::ir::Ir;
 use crate::block::scan;
+use crate::cursor::Cursor;
 use crate::pos::Span;
 use crate::syntax::liquid;
 

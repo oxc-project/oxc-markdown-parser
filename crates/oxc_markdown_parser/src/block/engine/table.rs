@@ -2,10 +2,10 @@
 //! the delimiter row that steals a paragraph's last line as the header, and row continuation.
 
 use crate::ast::TableAlign;
-use crate::block::cursor::Cursor;
 use crate::block::ir::IrRow;
 use crate::block::probe::Start;
 use crate::block::scan;
+use crate::cursor::Cursor;
 use crate::pos::{Segment, Span};
 
 use super::Engine;

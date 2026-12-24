@@ -13,7 +13,7 @@
 
 use memchr::{memchr2, memmem};
 
-use super::unicode::is_whitespace;
+use crate::syntax::unicode::is_whitespace;
 
 /// See the module docs.
 #[derive(Debug)]

@@ -6,10 +6,11 @@
 //! a failed candidate leaves everything from its first line intact.
 
 use crate::ast::Destination;
-use crate::inline::input::{Buffers, Input};
+use crate::input::{Buffers, Input};
 use crate::syntax::{link_target, skip_ws};
 
-use super::ir::{Ir, IrSeg};
+use super::ir::Ir;
+use crate::input::IrSeg;
 
 /// Splits leading reference definitions off a closing paragraph's segments.
 pub fn strip(source: &str, mut segments: Vec<IrSeg>) -> (Vec<Ir>, Vec<IrSeg>) {
