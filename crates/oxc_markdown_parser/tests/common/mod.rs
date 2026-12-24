@@ -30,6 +30,7 @@ pub enum Fact<'a> {
 }
 
 pub trait Visitor {
+    fn source(&self) -> &str;
     fn enter(&mut self, name: &'static str, span: Span, facts: Vec<Fact<'_>>);
     fn exit(&mut self);
 }
@@ -204,6 +205,7 @@ fn element<N>(n: &MdxJsxElement<'_, N>, v: &mut impl Visitor) {
     facts.extend(optional("closing", *closing));
     if pieces.len() > 1 {
         facts.push(Fact::Segments("pieces", pieces));
+        facts.extend(literal_lines(&opening.literal_lines(v.source())));
     }
     v.enter("MdxJsx", *span, facts);
     for attribute in attributes {
@@ -217,8 +219,14 @@ fn element<N>(n: &MdxJsxElement<'_, N>, v: &mut impl Visitor) {
                         expression("Expression", n, v);
                         v.exit();
                     }
-                    Some(MdxJsxAttributeValue::String(MdxJsxString { pieces, span })) => {
-                        v.enter("String", *span, vec![Fact::Segments("pieces", pieces)]);
+                    Some(MdxJsxAttributeValue::String(n)) => {
+                        let MdxJsxString { pieces, span } = n;
+                        let value: Vec<_> = n.value_pieces(v.source()).collect();
+                        let mut facts = vec![Fact::Segments("pieces", pieces)];
+                        if pieces.len() > 1 {
+                            facts.push(Fact::Segments("value", &value));
+                        }
+                        v.enter("String", *span, facts);
                         v.exit();
                     }
                     None => {}
@@ -231,7 +239,22 @@ fn element<N>(n: &MdxJsxElement<'_, N>, v: &mut impl Visitor) {
 
 fn expression(name: &'static str, n: &MdxExpression<'_>, v: &mut impl Visitor) {
     let MdxExpression { pieces, span } = n;
-    v.enter(name, *span, vec![Fact::Segments("pieces", pieces)]);
+    let code: Vec<_> = n.code_pieces(v.source()).collect();
+    let mut facts = vec![Fact::Segments("pieces", pieces)];
+    if pieces.len() > 1 {
+        facts.push(Fact::Segments("code", &code));
+        facts.extend(literal_lines(&n.literal_lines(v.source())));
+    }
+    v.enter(name, *span, facts);
+}
+
+/// The lines that start inside a literal, if any, by index.
+fn literal_lines(lines: &[Option<Span>]) -> Option<Fact<'static>> {
+    let mut out = vec![];
+    for (i, line) in lines.iter().enumerate() {
+        out.extend(line.map(|s| format!("{i}: {}..{}", s.start, s.end)));
+    }
+    (!out.is_empty()).then(|| Fact::Str("literal", format!("[{}]", out.join(", "))))
 }
 
 fn destination_facts(destination: &Destination) -> [Fact<'static>; 2] {

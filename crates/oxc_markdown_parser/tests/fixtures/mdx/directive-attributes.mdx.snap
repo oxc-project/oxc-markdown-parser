@@ -8,7 +8,7 @@ Root [0..229]
       pieces[0] [8..24] "{name=\"star  x\"}"
     Text [24..40] " and :badge[New "
     MdxExpression [40..43]
-      pieces[0] [41..42] "a"
+      pieces[0] [40..43] "{a}"
     Text [43..44] "]"
     DirectiveAttributes [44..56]
       pieces[0] [44..56] "{.small #id}"
@@ -29,16 +29,16 @@ Root [0..229]
   Paragraph [120..185]
     Text [120..139] "Expressions: :icon "
     MdxExpression [139..142]
-      pieces[0] [140..141] "a"
+      pieces[0] [139..142] "{a}"
     Text [142..149] ", :icon"
     MdxExpression [149..156]
-      pieces[0] [150..155] "a + b"
+      pieces[0] [149..156] "{a + b}"
     Text [156..165] ", ::video"
     MdxExpression [165..168]
-      pieces[0] [166..167] "a"
+      pieces[0] [165..168] "{a}"
     Text [168..181] " here, \\:icon"
     MdxExpression [181..184]
-      pieces[0] [182..183] "a"
+      pieces[0] [181..184] "{a}"
     Text [184..185] "."
   Paragraph [187..228]
     Text [187..206] "Not a directive's: "
@@ -46,9 +46,9 @@ Root [0..229]
       pieces[0] [207..210] ":a["
     Text [211..213] "x]"
     MdxExpression [213..216]
-      pieces[0] [214..215] "b"
+      pieces[0] [213..216] "{b}"
     Text [216..224] ", :a[]\\]"
     MdxExpression [224..227]
-      pieces[0] [225..226] "c"
+      pieces[0] [224..227] "{c}"
     Text [227..228] "."
 blanks: [71..71] [100..100] [119..119] [186..186]

@@ -1,0 +1,69 @@
+---
+source: crates/oxc_markdown_parser/tests/ast.rs
+---
+Root [0..179]
+  List [0..94] marker=bullet '-' tight=true
+    ListItem [0..94] marker=[0..1] "-" padding=1 spread=false
+      MdxExpression [2..94] literal=[1: 12..19, 3: 31..34, 4: 37..44, 5: 48..51, 7: 71..76]
+        pieces[0] [2..7] "{f(`a"
+        pieces[1] [10..19] "    b ${c"
+        pieces[2] [22..28] "  + `d"
+        pieces[3] [31..34] "e`}"
+        pieces[4] [37..44] "` + \"f\\"
+        pieces[5] [47..51] " g\","
+        pieces[6] [54..66] "  h, <i j=\"k"
+        pieces[7] [69..76] "    l\">"
+        pieces[8] [79..83] "   m"
+        pieces[9] [86..94] "  </i>)}"
+        code[0] [3..7] "f(`a"
+        code[1] [12..19] "  b ${c"
+        code[2] [24..28] "+ `d"
+        code[3] [31..34] "e`}"
+        code[4] [37..44] "` + \"f\\"
+        code[5] [48..51] "g\","
+        code[6] [56..66] "h, <i j=\"k"
+        code[7] [71..76] "  l\">"
+        code[8] [81..83] " m"
+        code[9] [88..93] "</i>)"
+  Blockquote [96..164]
+    MdxJsx [98..164] opening=[98..164] "<A\n>   b={`\n>\tc`} {...{\n>     d: `\n>\n>  e`,\n>   }} f='\n>   g'\n> />" name=[[99..100] "A"] self_closing=true literal=[2: 112..121, 4: 134..134, 5: 138..141]
+      pieces[0] [98..100] "<A"
+      pieces[1] [103..109] "  b={`"
+      pieces[2] [112..121] "c`} {...{" pad=2
+      pieces[3] [124..132] "    d: `"
+      pieces[4] [134..134] ""
+      pieces[5] [137..141] " e`,"
+      pieces[6] [144..152] "  }} f='"
+      pieces[7] [155..159] "  g'"
+      pieces[8] [162..164] "/>"
+      Attribute [105..115] name=[[105..106] "b"]
+        Expression [107..115] literal=[1: 112..115]
+          pieces[0] [107..109] "{`"
+          pieces[1] [112..115] "c`}" pad=2
+          code[0] [108..109] "`"
+          code[1] [112..114] "c`"
+      Spread [116..148] literal=[2: 134..134, 3: 138..141]
+        pieces[0] [116..121] "{...{"
+        pieces[1] [124..132] "    d: `"
+        pieces[2] [134..134] ""
+        pieces[3] [137..141] " e`,"
+        pieces[4] [144..148] "  }}"
+        code[0] [117..121] "...{"
+        code[1] [126..132] "  d: `"
+        code[2] [134..134] ""
+        code[3] [138..141] "e`,"
+        code[4] [146..147] "}"
+      Attribute [149..159] name=[[149..150] "f"]
+        String [151..159]
+          pieces[0] [151..152] "'"
+          pieces[1] [155..159] "  g'"
+          value[0] [152..152] ""
+          value[1] [157..158] "g"
+  MdxExpression [166..178] literal=[1: 170..171, 2: 174..178]
+    pieces[0] [166..168] "{`"
+    pieces[1] [169..171] "\ta"
+    pieces[2] [172..178] "  \tb`}"
+    code[0] [167..168] "`"
+    code[1] [170..171] "a"
+    code[2] [174..177] "\tb`"
+blanks: [95..95] [165..165]

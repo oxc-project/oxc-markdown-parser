@@ -12,7 +12,7 @@ Root [0..884]
   MdxEsm [274..292]
   Paragraph [294..302]
     MdxExpression [294..297]
-      pieces[0] [295..296] "b"
+      pieces[0] [294..297] "{b}"
     Text [297..302] " text"
   MdxEsm [304..359]
   Paragraph [361..385]

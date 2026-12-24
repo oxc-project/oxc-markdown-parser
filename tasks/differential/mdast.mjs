@@ -63,6 +63,25 @@ const ACORN = {
   acorn: acorn.Parser.extend(jsx()),
   acornOptions: { ecmaVersion: 2024, sourceType: "module" },
 };
+
+/**
+ * The extension, its expressions with the value acorn gets, which MDX compiles.
+ * mdast's own also has what is left of a tab that the indent taken off ends in, as spaces with no place in the source.
+ */
+function asJavaScript(extension) {
+  const exit = {};
+  for (const [type, handler] of Object.entries(extension.exit)) {
+    exit[type] = function (token) {
+      const sliceSerialize = (of) => {
+        const value = this.sliceSerialize(of);
+        return value.slice(value.length - (of.end.offset - of.start.offset));
+      };
+      handler.call({ ...this, sliceSerialize }, token);
+    };
+  }
+  return { ...extension, exit };
+}
+
 const MDX = {
   extensions: [
     mdxExpression(ACORN),
@@ -77,8 +96,8 @@ const MDX = {
     gfmMdast,
     mathFromMarkdown(),
     directiveFromMarkdown(),
-    mdxExpressionFromMarkdown(),
-    mdxJsxFromMarkdown(),
+    asJavaScript(mdxExpressionFromMarkdown()),
+    asJavaScript(mdxJsxFromMarkdown()),
     mdxjsEsmFromMarkdown(),
   ],
 };

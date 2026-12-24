@@ -39,6 +39,10 @@ impl Printer<'_> {
 }
 
 impl Visitor for Printer<'_> {
+    fn source(&self) -> &str {
+        self.source
+    }
+
     fn enter(&mut self, name: &'static str, span: Span, facts: Vec<Fact<'_>>) {
         // Leaves whose meaning is their text print the slice on the node line
         let mut head = match name {

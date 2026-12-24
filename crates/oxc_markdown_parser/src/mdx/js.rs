@@ -171,6 +171,11 @@ impl Lexer {
             && matches!(self.module, Some(Need::Nothing | Need::From))
     }
 
+    /// Whether the next line starts inside a string or a template literal.
+    pub fn in_literal(&self) -> bool {
+        matches!(self.stack.last(), Some(Open::Template | Open::Quote(_) | Open::JsxQuote(_)))
+    }
+
     /// Reads one line (without its line ending),
     /// up to the `}` that ends the expression if it is there: its position.
     pub fn line(&mut self, line: &str) -> Option<usize> {
