@@ -92,14 +92,14 @@ impl<'a> Lower<'_, 'a> {
                     &allocator,
                 )));
             }
-            PN::Expression(r) => {
+            PN::MdxExpression(r) => {
                 out.item(allocator, input, Item::Expression(r), self.diagnostics);
             }
-            PN::Tag(tag) => out.item(allocator, input, Item::Tag(*tag), self.diagnostics),
-            PN::DirectiveAttributes(r) => {
+            PN::MdxJsxTag(tag) => out.item(allocator, input, Item::Tag(*tag), self.diagnostics),
+            PN::MdxDirectiveAttributes(r) => {
                 let pieces = input.pieces_in(r.clone(), allocator);
-                out.push(Inline::DirectiveAttributes(ArenaBox::new_in(
-                    DirectiveAttributes { pieces, span: input.span(r) },
+                out.push(Inline::MdxDirectiveAttributes(ArenaBox::new_in(
+                    MdxDirectiveAttributes { pieces, span: input.span(r) },
                     &allocator,
                 )));
             }

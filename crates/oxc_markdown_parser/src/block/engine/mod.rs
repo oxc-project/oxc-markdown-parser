@@ -260,7 +260,7 @@ impl<'s> Engine<'s> {
         // So does flow MDX, where a paragraph keeps the unmatched containers open.
         // One over several lines needs their prefixes on the others, and then opens inside them:
         // nothing closed them while it was read, as with a type 7 tag below.
-        if matches!(start, Some(Start::Mdx))
+        if matches!(start, Some(Start::MdxJsxOrExpression))
             && let Some(c) = flow
             && !directive_between
             && matches!(self.leaf, Some(Leaf::Paragraph { .. }))
@@ -480,7 +480,7 @@ impl<'s> Engine<'s> {
     fn tag_scan(&mut self, start: &Start, cur: Cursor<'s>, content_end: u32) -> Option<Tag> {
         match start {
             Start::Liquid => self.liquid_scan(cur, content_end),
-            Start::Mdx => self.mdx_scan(cur, content_end),
+            Start::MdxJsxOrExpression => self.mdx_scan(cur, content_end),
             _ => None,
         }
     }

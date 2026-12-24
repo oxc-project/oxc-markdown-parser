@@ -79,7 +79,7 @@ pub enum Ir {
         span: Span,
     },
     /// Tags and expressions, in positions of `segments` joined.
-    Mdx {
+    MdxRun {
         items: Vec<Item>,
         segments: Vec<IrSeg>,
         span: Span,
@@ -120,7 +120,7 @@ impl Ir {
             | Ir::MathBlock { span, .. }
             | Ir::Liquid { span, .. }
             | Ir::MdxEsm { span }
-            | Ir::Mdx { span, .. }
+            | Ir::MdxRun { span, .. }
             | Ir::ContainerDirective { span, .. } => *span,
         }
     }
