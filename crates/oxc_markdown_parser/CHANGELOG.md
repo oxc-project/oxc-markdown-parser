@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.0.9](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.8...oxc-markdown-parser-v0.0.9) - 2026-12-25
+
+### Other
+
+- benchmark the parser with Seabed ([#78](https://github.com/oxc-project/oxc-markdown-parser/pull/78))
+
 ## [0.0.8](https://github.com/oxc-project/oxc-markdown-parser/compare/oxc-markdown-parser-v0.0.7...oxc-markdown-parser-v0.0.8) - 2026-12-24
 
 ### Added
