@@ -1,6 +1,6 @@
 //! HTML block starts and end conditions (CommonMark 4.6).
 
-use crate::syntax::html::tag_end;
+use crate::syntax::html::{tag_end, tag_name_end};
 
 use super::is_blank;
 
@@ -98,13 +98,9 @@ pub fn html_block_start(tail: &str, paragraph_open: bool) -> Option<u8> {
     // Tag name (types 1, 6, 7), optionally a closing tag.
     let closing = rest.starts_with('/');
     let name_start = usize::from(closing);
-    let name_len =
-        rest[name_start..].bytes().take_while(|b| b.is_ascii_alphanumeric() || *b == b'-').count();
-    if name_len == 0 {
-        return None;
-    }
-    let name = &rest[name_start..name_start + name_len];
-    let after = &rest[name_start + name_len..];
+    let name_end = tag_name_end(rest.as_bytes(), name_start)?;
+    let name = &rest[name_start..name_end];
+    let after = &rest[name_end..];
     let is_tag_in = |tags: &[&str]| tag_in(tags, name);
 
     if !closing

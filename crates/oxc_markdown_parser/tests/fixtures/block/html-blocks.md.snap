@@ -1,7 +1,7 @@
 ---
 source: crates/oxc_markdown_parser/tests/ast.rs
 ---
-Root [0..111]
+Root [0..152]
   HtmlBlock [0..16] kind=1 trailing_newline=false
     lines[0] [0..5] "<pre>"
     lines[1] [6..9] "raw"
@@ -29,4 +29,12 @@ Root [0..111]
       pieces[0] [97..100] "<a>"
     SoftBreak [101..101]
     Text [101..110] "not seven"
-blanks: [17..17] [29..29] [39..39] [53..53] [68..68] [80..80] [91..91]
+  Paragraph [112..130]
+    Text [112..115] "<->"
+    SoftBreak [116..116]
+    Text [116..130] "not a tag name"
+  Paragraph [132..151]
+    Text [132..136] "</1>"
+    SoftBreak [137..137]
+    Text [137..151] "not one either"
+blanks: [17..17] [29..29] [39..39] [53..53] [68..68] [80..80] [91..91] [111..111] [131..131]

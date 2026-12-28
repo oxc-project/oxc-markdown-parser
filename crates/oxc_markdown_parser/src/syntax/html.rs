@@ -1,7 +1,16 @@
-//! HTML tag grammar past the tag name (CommonMark 6.4 / 4.6),
+//! HTML tag grammar (CommonMark 6.4 / 4.6),
 //! shared by inline raw HTML and single-line HTML block starts.
 
 use super::skip_ws;
+
+/// The position past the tag name at `i`: an ASCII letter, then letters, digits and `-`.
+pub fn tag_name_end(bytes: &[u8], i: usize) -> Option<usize> {
+    if !bytes.get(i)?.is_ascii_alphabetic() {
+        return None;
+    }
+    let len = bytes[i..].iter().take_while(|b| b.is_ascii_alphanumeric() || **b == b'-').count();
+    Some(i + len)
+}
 
 /// Scans the remainder of a tag at `i` (just past the name) through its `>`:
 /// whitespace only for a closing tag, whitespace-separated attributes and an optional `/` for an open tag.

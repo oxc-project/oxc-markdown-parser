@@ -21,3 +21,9 @@ seven
 para
 <a>
 not seven
+
+<->
+not a tag name
+
+</1>
+not one either

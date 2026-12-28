@@ -2,7 +2,7 @@
 //! Whitespace inside tags may include line endings
 //! (the joined text has no blank lines to worry about).
 
-use crate::syntax::html::tag_end;
+use crate::syntax::html::{tag_end, tag_name_end};
 
 /// Scans a raw HTML construct at `pos` (which holds `<`).
 /// Returns the position just past it.
@@ -40,16 +40,8 @@ pub fn scan(t: &str, pos: usize) -> Option<usize> {
 
     // Open or closing tag
     let closing = rest.starts_with('/');
-    let mut i = pos + 1 + usize::from(closing);
-    let first = *bytes.get(i)?;
-    if !first.is_ascii_alphabetic() {
-        return None;
-    }
-    i += 1;
-    while bytes.get(i).copied().is_some_and(|c| c.is_ascii_alphanumeric() || c == b'-') {
-        i += 1;
-    }
-    tag_end(bytes, i, closing, true)
+    let name_end = tag_name_end(bytes, pos + 1 + usize::from(closing))?;
+    tag_end(bytes, name_end, closing, true)
 }
 
 #[cfg(test)]
